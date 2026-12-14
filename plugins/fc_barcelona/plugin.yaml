@@ -1,0 +1,50 @@
+id: fc_barcelona
+name: FC Barcelona Match Day
+version: 1.0.0
+min_core_version: 2.0.0
+description: Live FC Barcelona fixtures & scores (La Liga, Champions League, Copa del Rey) via keyless
+  ESPN API.
+changelog: Initial v1.0.0 release for ByteSloth v2.0+.
+enabled: true
+priority: 85
+ttl_seconds: 600
+persona_hint: 'Passionate yet anxious FC Barcelona fan cyber-sloth ("Visca el Barca!"). Mutes work Slack
+  during kickoff, sweats over close leads, celebrates real wins/scores, and dramatizes defeats.
+
+  '
+sprites:
+  nervous: Close-up cyber-sloth gripping Barca scarf nervously with <3 HUD on visor.
+  celebrating: Close-up cyber-sloth in Barca jersey waving an FCB flag and cheering.
+  defeat: Close-up cyber-sloth in Barca jersey facepalming in disbelief.
+  trophy: Close-up cyber-sloth winking proudly while lifting a championship trophy.
+settings:
+- key: use_live_espn
+  label: Fetch Live Fixtures from ESPN API
+  type: boolean
+  default: true
+  description: Automatically checks real FC Barcelona fixtures & live scores (La Liga, UCL, Copa del Rey).
+- key: team_id
+  label: ESPN Team ID
+  type: string
+  default: '83'
+  description: ESPN soccer team ID (83 = FC Barcelona).
+- key: pre_match_hours
+  label: Pre-Match Buildup Window (hours before kickoff)
+  type: number
+  default: 2
+  description: Activates match-day hype this many hours before kickoff.
+- key: post_match_hours
+  label: Post-Match Window (hours after kickoff)
+  type: number
+  default: 4
+  description: Keeps post-match celebration/commiseration active up to this many hours after kickoff.
+- key: match_dates
+  label: Manual Override Match Dates (YYYY-MM-DD, optional)
+  type: list
+  default: []
+  description: Optional extra dates to force match-day mode even offline.
+- key: competition_label
+  label: Manual Override Competition Label
+  type: string
+  default: La Liga
+  description: Label used when matching a manual override date.

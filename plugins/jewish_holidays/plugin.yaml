@@ -1,0 +1,72 @@
+id: jewish_holidays
+name: Jewish Holidays & Shabbat
+version: 1.0.0
+min_core_version: 2.0.0
+description: Live Hebcal API for exact Stockholm Shabbat candle-lighting/Havdalah sunset times, Hanukkah
+  candle nights (1-8), and Passover.
+changelog: Initial v1.0.0 release for ByteSloth v2.0+.
+enabled: true
+priority: 92
+ttl_seconds: 900
+persona_hint: 'Warm, festive cyber-sloth wearing a kippah. Celebrates Hanukkah candle nights (mentioning
+  the exact candle night 1-8 and lighting time), Passover matzah humor, and peaceful deploy-free Shabbat
+  rest timed to exact local sunset.
+
+  '
+sprites:
+  hanukkah_menorah: Close-up cyber-sloth in kippah joyfully lighting a Hanukkah menorah (hanukkiah).
+  hanukkah_dreidel: Close-up cyber-sloth in kippah smiling while spinning a Hanukkah dreidel.
+  passover_matzah: Close-up cyber-sloth in kippah happily holding a square of Passover matzah.
+  shabbat_kiddush: Close-up cyber-sloth in kippah sitting peacefully with closed eyes holding a Shabbat
+    kiddush cup.
+settings:
+- key: use_live_hebcal
+  label: Use Live Hebcal API (Exact Sunset Times)
+  type: boolean
+  default: true
+  description: Fetches exact local candle-lighting, Havdalah, Hanukkah, and Passover dates keyless from
+    hebcal.com.
+- key: latitude
+  label: Location Latitude
+  type: number
+  default: 59.3293
+  description: Latitude for astronomical candle-lighting & Havdalah sunset times (Stockholm default).
+- key: longitude
+  label: Location Longitude
+  type: number
+  default: 18.0686
+  description: Longitude for astronomical candle-lighting & Havdalah sunset times (Stockholm default).
+- key: timezone
+  label: IANA Timezone
+  type: string
+  default: Europe/Stockholm
+  description: Local timezone passed to Hebcal for exact sunset calculations.
+- key: shabbat_enabled
+  label: Enable Weekly Shabbat Mode
+  type: boolean
+  default: true
+  description: Activates peaceful Shabbat mode from Friday candle lighting until Saturday Havdalah.
+- key: shabbat_friday_start_hour
+  label: Offline Fallback Shabbat Start Hour (Fri 24h)
+  type: number
+  default: 17
+  description: Used only when offline or live Hebcal is disabled.
+- key: shabbat_saturday_end_hour
+  label: Offline Fallback Shabbat End Hour (Sat 24h)
+  type: number
+  default: 20
+  description: Used only when offline or live Hebcal is disabled.
+- key: hanukkah_starts
+  label: Offline Fallback Hanukkah Night-1 Dates (YYYY-MM-DD)
+  type: list
+  default:
+  - '2026-12-04'
+  - '2027-12-24'
+  description: Fallback dates used only if Hebcal is unreachable.
+- key: passover_ranges
+  label: Offline Fallback Passover Ranges (YYYY-MM-DD..YYYY-MM-DD)
+  type: list
+  default:
+  - 2026-04-01..2026-04-09
+  - 2027-04-21..2027-04-29
+  description: Fallback ranges used only if Hebcal is unreachable.

@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "repository": "lomosapience/bytesloth-plugins",
+  "updated_at": "2026-12-14T19:23:49+00:00",
+  "plugins": [
+    {
+      "id": "jewish_holidays",
+      "name": "Jewish Holidays & Shabbat",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Live Hebcal API for exact Stockholm Shabbat candle-lighting/Havdalah sunset times, Hanukkah candle nights (1-8), and Passover.",
+      "priority": 92,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release for ByteSloth v2.0+.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/jewish_holidays-1.0.0.zip",
+      "sha256": "8a0d856974a1107b73f93d2fecdda7e2887cbecab56fb9cd1630f56c5b46971d",
+      "size_bytes": 23218,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/jewish_holidays/sprites/hanukkah_menorah/frame_0.png",
+      "sprites": [
+        "hanukkah_menorah",
+        "hanukkah_dreidel",
+        "passover_matzah",
+        "shabbat_kiddush"
+      ]
+    },
+    {
+      "id": "fc_barcelona",
+      "name": "FC Barcelona Match Day",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Live FC Barcelona fixtures & scores (La Liga, Champions League, Copa del Rey) via keyless ESPN API.",
+      "priority": 85,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release for ByteSloth v2.0+.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/fc_barcelona-1.0.0.zip",
+      "sha256": "2a8d2007493698322dea3ff3739ffa155031f4d0de33d80cad8ee6d45fe6a9c1",
+      "size_bytes": 23441,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/fc_barcelona/sprites/nervous/frame_0.png",
+      "sprites": [
+        "nervous",
+        "celebrating",
+        "defeat",
+        "trophy"
+      ]
+    },
+    {
+      "id": "homelab_ops",
+      "name": "Homelab & Ops Monitor",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Monitors configurable HTTP & TCP endpoints (Docker, AdGuard, Jellyfin, VPN) and alerts on outages.",
+      "priority": 85,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release for ByteSloth v2.0+.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/homelab_ops-1.0.0.zip",
+      "sha256": "876c5743a924feb82b306cb6bbd2751f748b531aaf027d5017ac035ea356d997",
+      "size_bytes": 21210,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/homelab_ops/sprites/monitoring/frame_0.png",
+      "sprites": [
+        "monitoring",
+        "alert",
+        "fixing",
+        "resolved"
+      ]
+    },
+    {
+      "id": "biathlon",
+      "name": "Biathlon World Cup",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Live IBU World Cup & World Championships .ics calendar feed with exact real-time Race Start, Live Shooting, and Race Finish transitions.",
+      "priority": 80,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release for ByteSloth v2.0+.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/biathlon-1.0.0.zip",
+      "sha256": "a07da3a7357277c9ff212c4a2802bce44b4776f8c2b895dac7f46365c3f9c9cc",
+      "size_bytes": 22857,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/biathlon/sprites/shooting/frame_0.png",
+      "sprites": [
+        "shooting",
+        "firing",
+        "exhausted",
+        "victory"
+      ]
+    },
+    {
+      "id": "weekend_dj",
+      "name": "Weekend DJ & TGIF Mode",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Laid-back weekend DJ headphones mode for Friday evenings (17:00+) and weekends.",
+      "priority": 50,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release for ByteSloth v2.0+.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/weekend_dj-1.0.0.zip",
+      "sha256": "d472e5c15162afbc3d5c6cce2d117cbe7ea972db746486b89236f487e25987d3",
+      "size_bytes": 20126,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/weekend_dj/sprites/vibing/frame_0.png",
+      "sprites": [
+        "vibing",
+        "dj_scratch",
+        "tgif_party",
+        "weekend_chill"
+      ]
+    },
+    {
+      "id": "swedish_fika",
+      "name": "Swedish Fika & Nordic Winter",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Triggers during Stockholm fika windows (10:00-10:30, 15:00-15:30) or gloomy sub-zero winter days.",
+      "priority": 45,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release for ByteSloth v2.0+.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/swedish_fika-1.0.0.zip",
+      "sha256": "84e401b010cbf982dc6f680ce7dd23d98a4a1dc63532a1495ea6854ae460413f",
+      "size_bytes": 20800,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/swedish_fika/sprites/fika_cozy/frame_0.png",
+      "sprites": [
+        "fika_cozy",
+        "fika_eating",
+        "winter_blues",
+        "low_battery"
+      ]
+    }
+  ]
+}

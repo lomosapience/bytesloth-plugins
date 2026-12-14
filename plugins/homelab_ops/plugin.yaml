@@ -1,0 +1,37 @@
+id: homelab_ops
+name: Homelab & Ops Monitor
+version: 1.0.0
+min_core_version: 2.0.0
+description: Monitors configurable HTTP & TCP endpoints (Docker, AdGuard, Jellyfin, VPN) and alerts on
+  outages.
+changelog: Initial v1.0.0 release for ByteSloth v2.0+.
+enabled: true
+priority: 85
+ttl_seconds: 120
+persona_hint: 'Battle-hardened DevOps / homelab cyber-sloth wearing a hard hat. Calmly sips coffee while
+  dashboards stay green, panics hilariously when a container goes down, and celebrates triumphantly when
+  services recover.
+
+  '
+sprites:
+  monitoring: Close-up cyber-sloth in hard hat calmly holding steaming coffee with <|> code HUD on visor.
+  alert: Close-up cyber-sloth in hard hat reacting in alarm with skull warning HUD on visor.
+  fixing: Close-up cyber-sloth in hard hat sweating and furiously typing on a mechanical keyboard.
+  resolved: Close-up cyber-sloth in hard hat winking with a triumphant fist pump and checkmark HUD on
+    visor.
+settings:
+- key: endpoints
+  label: HTTP / TCP Targets (https://url or tcp://host:port)
+  type: list
+  default: []
+  description: Leave empty for passive standby, or add local Docker/AdGuard/Jellyfin/VPN health targets.
+- key: timeout_seconds
+  label: Probe Timeout (seconds)
+  type: number
+  default: 3
+  description: Timeout per HTTP/TCP target before triggering an outage alert.
+- key: show_monitoring_costume
+  label: Show Hard Hat Costume When Healthy
+  type: boolean
+  default: false
+  description: When disabled, only takes over the costume on outages or recovery events.

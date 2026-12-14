@@ -1,0 +1,63 @@
+id: biathlon
+name: Biathlon World Cup
+version: 1.0.0
+min_core_version: 2.0.0
+description: Live IBU World Cup & World Championships .ics calendar feed with exact real-time Race Start,
+  Live Shooting, and Race Finish transitions.
+changelog: Initial v1.0.0 release for ByteSloth v2.0+.
+enabled: true
+priority: 80
+ttl_seconds: 900
+persona_hint: 'Enthusiastic Nordic biathlon fan cyber-sloth obsessed with clean 5/5 shooting bouts, dodging
+  penalty loops, and skiing faster than CI builds.
+
+  '
+sprites:
+  shooting: Close-up cyber-sloth in winter beanie aiming a biathlon rifle with crosshair HUD on visor.
+  firing: Close-up cyber-sloth firing a biathlon rifle with recoil kickback and muzzle puff.
+  exhausted: Close-up cyber-sloth with ski goggles pushed up, panting heavily with heart-rate HUD on visor.
+  victory: Close-up cyber-sloth celebrating a clean 5/5 shoot with both fists raised and 5 target dots
+    on visor.
+settings:
+- key: use_live_ical
+  label: Use Live Biathlon World Cup .ics Feed
+  type: boolean
+  default: true
+  description: Fetches exact UTC race start/end times from a public IBU Biathlon iCal (.ics) feed with
+    6h caching.
+- key: ical_url
+  label: Biathlon Calendar .ics URL
+  type: string
+  default: https://calendar.google.com/calendar/ical/24b576eea5daae8baf3311adf137e654123ae1e206a50c9748ca1be9c3b31c3e%40group.calendar.google.com/public/basic.ics
+  description: Any public RFC 5545 .ics calendar URL containing Biathlon World Cup race events.
+- key: race_schedule
+  label: Manual Exact Race Overrides (YYYY-MM-DD HH:MM:Race Name)
+  type: list
+  default: []
+  description: Optional manual start times (local time) checked before the live .ics feed.
+- key: race_start_hour
+  label: Offline Fallback Window Start Hour (24h local)
+  type: number
+  default: 10
+  description: Used only if live .ics feed is disabled or unreachable.
+- key: race_end_hour
+  label: Offline Fallback Window End Hour (24h local)
+  type: number
+  default: 17
+  description: Used only if live .ics feed is disabled or unreachable.
+- key: race_ranges
+  label: Offline Fallback 2026/2027 IBU Stages (YYYY-MM-DD..YYYY-MM-DD:Venue)
+  type: list
+  default:
+  - 2026-11-26..2026-11-29:Kontiolahti
+  - 2026-12-04..2026-12-06:Hochfilzen
+  - 2026-12-10..2026-12-13:Le Grand-Bornand
+  - 2027-01-02..2027-01-03:Pokljuka
+  - 2027-01-06..2027-01-10:Ruhpolding
+  - 2027-01-14..2027-01-17:Antholz
+  - 2027-01-21..2027-01-24:Nove Mesto
+  - 2027-02-10..2027-02-21:Otepaa World Champs
+  - 2027-03-04..2027-03-07:Oberhof
+  - 2027-03-11..2027-03-14:Ostersund
+  - 2027-03-18..2027-03-21:Oslo Holmenkollen
+  description: Fallback IBU 2026/2027 World Cup & World Championships dates used only when offline.

@@ -1,0 +1,32 @@
+id: weekend_dj
+name: Weekend DJ & TGIF Mode
+version: 1.0.0
+min_core_version: 2.0.0
+description: Laid-back weekend DJ headphones mode for Friday evenings (17:00+) and weekends.
+changelog: Initial v1.0.0 release for ByteSloth v2.0+.
+enabled: true
+priority: 50
+ttl_seconds: 600
+persona_hint: 'Laid-back cyber-sloth weekend DJ wearing studio headphones and shades, celebrating the
+  end of sprints, spinning vinyl beats, and refusing to open Slack or Jira until Monday morning.
+
+  '
+sprites:
+  vibing: Close-up cyber-sloth wearing DJ headphones nodding happily to beats with equalizer HUD on visor.
+  dj_scratch: Close-up cyber-sloth scratching a vinyl turntable deck with musical notes and equalizer
+    HUD.
+  tgif_party: Close-up cyber-sloth in headphones pumping a fist in pure TGIF celebration.
+  weekend_chill: Close-up cyber-sloth in headphones and cool sunglasses leaning back in total weekend
+    chill.
+settings:
+- key: friday_start_hour
+  label: Friday TGIF Start Hour (24h)
+  type: number
+  default: 17
+  description: Local hour on Friday when TGIF / Weekend DJ mode activates.
+- key: include_weekends
+  label: Active All Day Saturday & Sunday
+  type: boolean
+  default: true
+  description: Keeps DJ mode active across Saturday and Sunday when no higher-priority event overrides
+    it.
