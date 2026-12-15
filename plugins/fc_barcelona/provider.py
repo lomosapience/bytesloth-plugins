@@ -122,7 +122,7 @@ class Plugin(BasePlugin):
                 ],
                 event_signature=f"barca:{match_id}:pre:fifa",
                 live_poll_seconds=300,
-                info_line=f"FIFA vs {opp_short} {kickoff_hhmm}",
+                info_line=f"FCB vs {opp_short} {kickoff_hhmm}",
             )
 
         # Stage 3: 2.5h to 1.5h before kickoff -> Friendly zero-money scoreline predictions
@@ -141,7 +141,7 @@ class Plugin(BasePlugin):
                 ],
                 event_signature=f"barca:{match_id}:pre:predictions",
                 live_poll_seconds=240,
-                info_line=f"GUESS {opp_short} {kickoff_hhmm}",
+                info_line=f"FCB vs {opp_short} {kickoff_hhmm}",
             )
 
         # Stage 4: 1.5h to 30m before kickoff -> Cold match-day beer & snacks
@@ -160,7 +160,7 @@ class Plugin(BasePlugin):
                 ],
                 event_signature=f"barca:{match_id}:pre:beer",
                 live_poll_seconds=180,
-                info_line=f"BREW | FCB {kickoff_hhmm}",
+                info_line=f"FCB vs {opp_short} {kickoff_hhmm}",
             )
 
         # Stage 5: Final 30m before kickoff -> Lineup drop & scarf nerves (fast 30s poll in final 15m!)
@@ -487,7 +487,7 @@ class Plugin(BasePlugin):
                         "Simulating tonight's Barca lineup on FIFA. Up 4-0 already.",
                     ],
                     event_signature="sim:barca:pre:fifa",
-                    info_line="FIFA vs Madrid 21:00",
+                    info_line="FCB vs Madrid 21:00",
                 ),
             ),
             Scenario(
@@ -503,7 +503,7 @@ class Plugin(BasePlugin):
                         "Calling a 3-1 Barca win! Pure bragging rights, zero cash.",
                     ],
                     event_signature="sim:barca:pre:predictions",
-                    info_line="GUESS Madrid 21:00",
+                    info_line="FCB vs Madrid 21:00",
                 ),
             ),
             Scenario(
@@ -519,7 +519,7 @@ class Plugin(BasePlugin):
                         "Jersey on, cold beer poured! Visca el Barca!",
                     ],
                     event_signature="sim:barca:pre:beer",
-                    info_line="BREW | FCB 21:00",
+                    info_line="FCB vs Madrid 21:00",
                 ),
             ),
             Scenario(

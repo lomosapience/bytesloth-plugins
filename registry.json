@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-15T18:51:28+00:00",
+  "updated_at": "2026-12-15T18:55:15+00:00",
   "plugins": [
     {
       "id": "jewish_holidays",
@@ -26,15 +26,15 @@
     {
       "id": "fc_barcelona",
       "name": "FC Barcelona Match Day",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "min_core_version": "2.0.0",
       "description": "Live FC Barcelona fixtures, 6-hour pre-match countdown rituals (rewatch, FIFA, friendly predictions, beer), and real-time scores via keyless ESPN API.",
       "priority": 85,
       "author": "lomosapience",
-      "changelog": "Extended 6-hour pre-match countdown rituals (rewatching classic games, FIFA warmup, friendly zero-money predictions, match-day beer, lineup nerves) with 4 new animated 1-bit portraits and e-ink info_line support.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/fc_barcelona-1.2.0.zip",
-      "sha256": "c4fcf12b0c390a4f2afed5778384399c8bd07351f8769b527aaa04db328c5128",
-      "size_bytes": 43154,
+      "changelog": "Show clean 'FCB vs <Opponent> <HH:MM>' info_line across all pre-match stages.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/fc_barcelona-1.2.1.zip",
+      "sha256": "bba5b83be2797daab450a4179bebcfd10ac1df08a8fa9bb108c551369fb48949",
+      "size_bytes": 43111,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/fc_barcelona/sprites/rewatch/frame_0.png",
       "sprites": [
         "rewatch",

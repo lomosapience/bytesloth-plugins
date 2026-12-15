@@ -1,9 +1,9 @@
 id: fc_barcelona
 name: FC Barcelona Match Day
-version: "1.2.0"
+version: "1.2.1"
 min_core_version: "2.0.0"
 description: Live FC Barcelona fixtures, 6-hour pre-match countdown rituals (rewatch, FIFA, friendly predictions, beer), and real-time scores via keyless ESPN API.
-changelog: Extended 6-hour pre-match countdown rituals (rewatching classic games, FIFA warmup, friendly zero-money predictions, match-day beer, lineup nerves) with 4 new animated 1-bit portraits and e-ink info_line support.
+changelog: Show clean 'FCB vs <Opponent> <HH:MM>' info_line across all pre-match stages.
 enabled: true
 priority: 85
 ttl_seconds: 600
