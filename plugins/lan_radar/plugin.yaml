@@ -1,0 +1,62 @@
+id: lan_radar
+name: Home LAN Radar
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: >-
+  Privacy-first home network presence tracker. Reads a read-only LAN snapshot
+  written by an unprivileged zero-capability host probe to detect newcomers,
+  greet tracked friends when they arrive home, and say see you later when they leave.
+  Stays completely dormant if the host probe is not configured.
+changelog: >-
+  Initial release: least-privilege read-only snapshot reader, quiet first-run baseline,
+  newcomer alerts, multi-device friend grouping, departure grace period, 4 animated 1-bit sprites,
+  and sandboxed systemd host probe scripts.
+enabled: true
+priority: 94
+ttl_seconds: 45
+persona_hint: >-
+  You are ByteSloth keeping an affectionate yet slightly nosy eye on the home Wi-Fi.
+  Greet returning friends warmly with playful wit, give departing friends a cozy see-you-later,
+  and react with amusing detective suspicion when an unknown newcomer joins the network.
+  Never invent device names or people not listed in the context. Keep captions <= 70 ASCII chars.
+sprites:
+  radar_scan:
+    description: "Detective hoodie sloth peering through a magnifying glass with a tiny hood antenna and Wi-Fi signal arcs."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  newcomer:
+    description: "Suspicious hoodie sloth peeking over lowered dark sunglasses with a bold floating question mark."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  welcome_home:
+    description: "Joyful hoodie sloth beaming with happy squinty eyes, waving enthusiastically with sparkles."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  see_you_later:
+    description: "Cozy hoodie sloth waving a relaxed farewell while holding a warm steaming mug."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+settings:
+  - key: snapshot_path
+    label: Host Snapshot Path (Read-Only)
+    type: string
+    default: "/app/radar/snapshot.json"
+    description: >-
+      Read-only JSON snapshot written by the unprivileged host systemd probe
+      (mounted at /app/radar:ro in docker-compose.pi.yml). Plugin stays dormant if absent.
+  - key: alert_newcomers
+    label: Alert on Newcomers
+    type: boolean
+    default: true
+    description: "Immediately notify when an unknown MAC address appears on the home network."
+  - key: away_grace_minutes
+    label: Away Grace Period (minutes)
+    type: number
+    default: 12
+    description: "How long a friend's devices must be unseen before announcing departure (prevents sleeping-phone false alarms)."
+  - key: event_display_minutes
+    label: Event Banner Duration (minutes)
+    type: number
+    default: 10
+    description: "How many minutes a Welcome Home, See You Later, or Newcomer screen stays active."
+  - key: stale_snapshot_minutes
+    label: Stale Snapshot Timeout (minutes)
+    type: number
+    default: 10
+    description: "If the host snapshot is older than this, the plugin goes dormant cleanly with zero errors."

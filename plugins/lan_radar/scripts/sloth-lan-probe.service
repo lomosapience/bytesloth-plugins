@@ -1,0 +1,26 @@
+[Unit]
+Description=ByteSloth Unprivileged LAN ARP Snapshot Probe
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sloth-radar
+Group=sloth-radar
+ExecStart=/usr/bin/python3 /usr/local/lib/bytesloth-radar/sloth_lan_probe.py --output /var/lib/bytesloth-radar/snapshot.json
+# Strict least-privilege sandboxing: zero Linux capabilities, write access ONLY to /var/lib/bytesloth-radar
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ReadWritePaths=/var/lib/bytesloth-radar
+TimeoutStartSec=25
