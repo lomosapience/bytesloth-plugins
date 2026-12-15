@@ -1,4 +1,4 @@
-"""FC Barcelona real-time fixture, kickoff, half-time, goal, and full-time plugin (keyless ESPN API)."""
+"""FC Barcelona real-time fixture, 6h pre-match rituals, kickoff, half-time, goal, and full-time plugin."""
 
 from __future__ import annotations
 
@@ -54,11 +54,130 @@ def _latest_goal_detail(comp: dict[str, Any]) -> str:
     return scorer or clock
 
 
+def _short_opp(opp_name: str, max_len: int = 10) -> str:
+    clean = (opp_name or "rivals").strip()
+    if len(clean) <= max_len:
+        return clean
+    parts = clean.split()
+    if len(parts) >= 2 and parts[0].lower() in {"real", "fc", "cf", "cd", "ud", "rcd", "ca", "sd", "deportivo", "atletico"}:
+        tail = " ".join(parts[1:])
+        if len(tail) <= max_len:
+            return tail
+        return tail[:max_len]
+    return clean[:max_len]
+
+
 class Plugin(BasePlugin):
     def __init__(self, manifest, plugin_dir) -> None:
         super().__init__(manifest, plugin_dir)
         # match_id -> (barca_score, opp_score, phase)
         self._match_state: dict[str, tuple[int, int, str]] = {}
+
+    def _build_prematch_context(
+        self,
+        *,
+        match_id: str,
+        league_name: str,
+        opp_name: str,
+        kickoff_hhmm: str,
+        mins_to_kickoff: float,
+    ) -> PluginContext:
+        """Staged pre-match countdown rituals as kickoff approaches."""
+        opp_short = _short_opp(opp_name, 10)
+        mins_int = max(0, int(round(mins_to_kickoff)))
+        hours_str = f"{mins_to_kickoff / 60.0:.1f}h" if mins_to_kickoff >= 60 else f"{mins_int}m"
+
+        # Stage 1: > 4h before kickoff -> Rewatching classic Barca matches with popcorn
+        if mins_to_kickoff > 240:
+            return PluginContext(
+                badge="REWATCH",
+                summary=f"Match day ({hours_str} to kickoff vs {opp_name}): rewatching classic Barca highlights with popcorn!",
+                details=(
+                    f"Kickoff at {kickoff_hhmm} ({league_name} vs {opp_name}). "
+                    f"Hyping up by rewatching classic Pep tiki-taka goals and historic comebacks."
+                ),
+                preferred_emotion="rewatch",
+                fallback_captions=[
+                    f"Barca vs {opp_short} at {kickoff_hhmm}! Rewatching classic highlights.",
+                    "Popcorn ready, classic Barca remontadas queued until kickoff.",
+                ],
+                event_signature=f"barca:{match_id}:pre:rewatch",
+                live_poll_seconds=300,
+                info_line=f"FCB vs {opp_short} {kickoff_hhmm}",
+            )
+
+        # Stage 2: 4h to 2.5h before kickoff -> Playing FIFA / EA FC warmup
+        if mins_to_kickoff > 150:
+            return PluginContext(
+                badge="FIFA WARMUP",
+                summary=f"Match day ({hours_str} to kickoff vs {opp_name}): warming up on FIFA as Barca!",
+                details=(
+                    f"Kickoff at {kickoff_hhmm} ({league_name} vs {opp_name}). "
+                    f"Simulating tonight's tactics on console for serious pre-match research."
+                ),
+                preferred_emotion="fifa",
+                fallback_captions=[
+                    f"Simulating Barca vs {opp_short} on FIFA. Up 4-0 already.",
+                    "Pre-match FIFA warmup: calling it tactical research until kickoff.",
+                ],
+                event_signature=f"barca:{match_id}:pre:fifa",
+                live_poll_seconds=300,
+                info_line=f"FIFA vs {opp_short} {kickoff_hhmm}",
+            )
+
+        # Stage 3: 2.5h to 1.5h before kickoff -> Friendly zero-money scoreline predictions
+        if mins_to_kickoff > 90:
+            return PluginContext(
+                badge="PREDICTIONS",
+                summary=f"Match day ({hours_str} to kickoff vs {opp_name}): locking in friendly scoreline predictions (just for fun, zero money)!",
+                details=(
+                    f"Kickoff at {kickoff_hhmm} ({league_name} vs {opp_name}). "
+                    f"Debating 3-1 scorelines and first goalscorer picks with friends strictly for bragging rights, no money involved."
+                ),
+                preferred_emotion="predictions",
+                fallback_captions=[
+                    f"Friendly guess: Barca 3-1 {opp_short}! Pure glory, zero cash.",
+                    "Locking in my 3-1 prediction for bragging rights only.",
+                ],
+                event_signature=f"barca:{match_id}:pre:predictions",
+                live_poll_seconds=240,
+                info_line=f"GUESS {opp_short} {kickoff_hhmm}",
+            )
+
+        # Stage 4: 1.5h to 30m before kickoff -> Cold match-day beer & snacks
+        if mins_to_kickoff > 30:
+            return PluginContext(
+                badge="MATCH BREW",
+                summary=f"Match day ({mins_int}m to kickoff vs {opp_name}): jersey on, cold match-day beer poured!",
+                details=(
+                    f"Kickoff at {kickoff_hhmm} ({league_name} vs {opp_name}). "
+                    f"Cracking a cold beer, setting up snacks, and getting ready to mute work Slack."
+                ),
+                preferred_emotion="beer",
+                fallback_captions=[
+                    f"Jersey on, cold beer poured! Barca vs {opp_short} at {kickoff_hhmm}.",
+                    "Cheers to match night! Closing work tabs before kickoff.",
+                ],
+                event_signature=f"barca:{match_id}:pre:beer",
+                live_poll_seconds=180,
+                info_line=f"BREW | FCB {kickoff_hhmm}",
+            )
+
+        # Stage 5: Final 30m before kickoff -> Lineup drop & scarf nerves (fast 30s poll in final 15m!)
+        poll_s = 30 if mins_to_kickoff <= 15 else 90
+        return PluginContext(
+            badge=f"FCB {kickoff_hhmm}",
+            summary=f"Almost kickoff! FC Barcelona vs {opp_name} starts in ~{mins_int} min ({league_name}).",
+            details=f"Starting XI dropped for {league_name} vs {opp_name}. Gripping scarf nervously.",
+            preferred_emotion="nervous",
+            fallback_captions=[
+                f"Barca vs {opp_short} at {kickoff_hhmm}! Pre-match nerves engaged.",
+                f"Kickoff in {mins_int}m vs {opp_short}! Slack officially muted.",
+            ],
+            event_signature=f"barca:{match_id}:pre:nerves",
+            live_poll_seconds=poll_s,
+            info_line=f"FCB vs {opp_short} {kickoff_hhmm}",
+        )
 
     def _build_live_context(
         self,
@@ -75,8 +194,9 @@ class Plugin(BasePlugin):
         o_score: int | None,
         latest_goal: str = "",
     ) -> PluginContext:
-        """Build a real-time PluginContext with exact Kickoff / Goal / Half-Time / Full-Time signatures."""
+        """Build a real-time PluginContext with Staged Pre-Match / Kickoff / Goal / Half-Time / Full-Time."""
         kickoff_hhmm = kickoff_local.strftime("%H:%M")
+        opp_short = _short_opp(opp_name, 11)
         bs = b_score if b_score is not None else 0
         os_ = o_score if o_score is not None else 0
         prev = self._match_state.get(match_id)
@@ -97,6 +217,7 @@ class Plugin(BasePlugin):
                     ],
                     event_signature=f"barca:{match_id}:ft:{bs}-{os_}:{outcome}",
                     live_poll_seconds=300,
+                    info_line=f"FT {bs}-{os_} vs {opp_short}",
                 )
             if outcome == "loss":
                 return PluginContext(
@@ -110,6 +231,7 @@ class Plugin(BasePlugin):
                     ],
                     event_signature=f"barca:{match_id}:ft:{bs}-{os_}:{outcome}",
                     live_poll_seconds=300,
+                    info_line=f"FT {bs}-{os_} vs {opp_short}",
                 )
             return PluginContext(
                 badge=f"FT {bs}-{os_}",
@@ -121,6 +243,7 @@ class Plugin(BasePlugin):
                 ],
                 event_signature=f"barca:{match_id}:ft:{bs}-{os_}:{outcome}",
                 live_poll_seconds=300,
+                info_line=f"FT {bs}-{os_} vs {opp_short}",
             )
 
         # 2. HALF-TIME
@@ -129,21 +252,21 @@ class Plugin(BasePlugin):
             return PluginContext(
                 badge=f"HT {bs}-{os_}",
                 summary=f"HALF-TIME: FC Barcelona {bs}-{os_} {opp_name} ({league_name}).",
-                details=f"Half-time break vs {opp_name}. Refill coffee before second half.",
+                details=f"Half-time break vs {opp_name}. Refill drink before second half.",
                 preferred_emotion="celebrating" if bs > os_ else "nervous",
                 fallback_captions=[
-                    f"Half-time {bs}-{os_} vs {opp_name}! Quick espresso refill.",
+                    f"Half-time {bs}-{os_} vs {opp_name}! Quick drink refill.",
                     f"HT {bs}-{os_}: breathing slowly before the second half starts.",
                 ],
                 event_signature=f"barca:{match_id}:ht:{bs}-{os_}",
                 live_poll_seconds=30,
+                info_line=f"HT {bs}-{os_} vs {opp_short}",
             )
 
         # 3. LIVE MATCH (KICKOFF / GOAL / CONCEDED / LIVE ACTION)
         if state == "in":
             prev_bs, prev_os, prev_phase = prev if prev else (0, 0, "pre")
 
-            # Barça just scored a GOAL!
             if bs > prev_bs or (prev is None and bs > 0 and bs >= os_):
                 self._match_state[match_id] = (bs, os_, "live")
                 scorer_note = f" Scorer: {latest_goal}." if latest_goal else ""
@@ -158,9 +281,9 @@ class Plugin(BasePlugin):
                     ],
                     event_signature=f"barca:{match_id}:goal_barca:{bs}-{os_}",
                     live_poll_seconds=30,
+                    info_line=f"GOAL! FCB {bs}-{os_} {detail}",
                 )
 
-            # Opponent just scored!
             if os_ > prev_os:
                 self._match_state[match_id] = (bs, os_, "live")
                 scorer_note = f" ({latest_goal})" if latest_goal else ""
@@ -175,9 +298,9 @@ class Plugin(BasePlugin):
                     ],
                     event_signature=f"barca:{match_id}:goal_opp:{bs}-{os_}",
                     live_poll_seconds=30,
+                    info_line=f"LIVE FCB {bs}-{os_} {detail}",
                 )
 
-            # Kickoff or 2nd half restart
             phase = "2h" if prev_phase == "ht" else "live"
             self._match_state[match_id] = (bs, os_, phase)
             if prev_phase == "pre":
@@ -192,6 +315,7 @@ class Plugin(BasePlugin):
                     ],
                     event_signature=f"barca:{match_id}:kickoff:{bs}-{os_}",
                     live_poll_seconds=30,
+                    info_line=f"KICKOFF vs {opp_short}",
                 )
 
             return PluginContext(
@@ -204,23 +328,18 @@ class Plugin(BasePlugin):
                 ],
                 event_signature=f"barca:{match_id}:{phase}:{bs}-{os_}",
                 live_poll_seconds=30,
+                info_line=f"LIVE FCB {bs}-{os_} {detail}",
             )
 
-        # 4. PRE-MATCH BUILDUP (polls faster in final 15 min so kickoff fires on time!)
+        # 4. STAGED PRE-MATCH COUNTDOWN
         mins_to_kickoff = (kickoff_local - now).total_seconds() / 60.0
         self._match_state[match_id] = (0, 0, "pre")
-        poll_s = 30 if mins_to_kickoff <= 15 else 180
-        return PluginContext(
-            badge=f"FCB {kickoff_hhmm}",
-            summary=f"Match day! FC Barcelona vs {opp_name} kicks off at {kickoff_hhmm} ({league_name}).",
-            details=f"Kickoff in ~{max(0, int(mins_to_kickoff))} min in {league_name} vs {opp_name}.",
-            preferred_emotion="nervous",
-            fallback_captions=[
-                f"Barca vs {opp_name} at {kickoff_hhmm}! Pre-match nerves engaged.",
-                f"Kickoff at {kickoff_hhmm} vs {opp_name}! Slack gets muted soon.",
-            ],
-            event_signature=f"barca:{match_id}:pre",
-            live_poll_seconds=poll_s,
+        return self._build_prematch_context(
+            match_id=match_id,
+            league_name=league_name,
+            opp_name=opp_name,
+            kickoff_hhmm=kickoff_hhmm,
+            mins_to_kickoff=mins_to_kickoff,
         )
 
     async def _fetch_espn_live(
@@ -228,7 +347,6 @@ class Plugin(BasePlugin):
     ) -> PluginContext | None:
         async with httpx.AsyncClient(timeout=6.0) as client:
             for league_slug, league_name in ESPN_LEAGUES:
-                # 1. Check real-time scoreboard first (fastest updates for goals, HT, live clock!)
                 sb_url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{league_slug}/scoreboard"
                 events: list[dict[str, Any]] = []
                 try:
@@ -238,7 +356,6 @@ class Plugin(BasePlugin):
                 except Exception as exc:
                     logger.debug("ESPN scoreboard failed for %s: %s", league_slug, exc)
 
-                # 2. Fall back to team schedule if scoreboard didn't include today's fixture
                 if not any(
                     any(
                         str(c.get("team", {}).get("id")) == str(team_id)
@@ -314,7 +431,7 @@ class Plugin(BasePlugin):
     ) -> PluginContext | None:
         if settings.get("use_live_espn", True):
             team_id = str(settings.get("team_id", "83")).strip() or "83"
-            pre_h = float(settings.get("pre_match_hours", 2))
+            pre_h = float(settings.get("pre_match_hours", 6))
             post_h = float(settings.get("post_match_hours", 4))
             live = await self._fetch_espn_live(now, team_id, pre_h, post_h)
             if live is not None:
@@ -330,16 +447,81 @@ class Plugin(BasePlugin):
             badge="BARCA",
             summary=f"FC Barcelona match day ({comp})!",
             details=f"Barca plays today in {comp}. Visca el Barca — Slack muted for kickoff.",
-            preferred_emotion="nervous",
+            preferred_emotion="beer",
             fallback_captions=[
-                "Visca el Barca! Slack is muted until full time.",
-                "My CPU temp just spiked. Barca, please hold the lead.",
+                "Visca el Barca! Match day jersey on and Slack muted soon.",
+                "Match day vibes! Rewatching highlights until kickoff.",
             ],
             event_signature=f"barca:manual:{today_str}",
+            info_line=f"FCB MATCH DAY ({comp[:8]})",
         )
 
     def get_preview_scenarios(self) -> list[Scenario]:
         return [
+            Scenario(
+                id="barca_prematch_rewatch",
+                label="Barca: Rewatch Classics",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="REWATCH",
+                    summary="5h to kickoff! Rewatching classic Barca highlights with popcorn.",
+                    details="Hyping up with Pep-era tiki-taka and historic remontadas.",
+                    preferred_emotion="rewatch",
+                    fallback_captions=[
+                        "Popcorn out, classic Barca remontadas queued until kickoff!",
+                    ],
+                    event_signature="sim:barca:pre:rewatch",
+                    info_line="FCB vs Madrid 21:00",
+                ),
+            ),
+            Scenario(
+                id="barca_prematch_fifa",
+                label="Barca: FIFA Warmup",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="FIFA WARMUP",
+                    summary="3h to kickoff! Simulating tonight's Barca match on FIFA.",
+                    details="Calling console gaming serious tactical research before kickoff.",
+                    preferred_emotion="fifa",
+                    fallback_captions=[
+                        "Simulating tonight's Barca lineup on FIFA. Up 4-0 already.",
+                    ],
+                    event_signature="sim:barca:pre:fifa",
+                    info_line="FIFA vs Madrid 21:00",
+                ),
+            ),
+            Scenario(
+                id="barca_prematch_predictions",
+                label="Barca: Fun Predictions",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="PREDICTIONS",
+                    summary="2h to kickoff! Locking in friendly zero-money 3-1 scoreline predictions.",
+                    details="Pure bragging rights with friends, no money involved.",
+                    preferred_emotion="predictions",
+                    fallback_captions=[
+                        "Calling a 3-1 Barca win! Pure bragging rights, zero cash.",
+                    ],
+                    event_signature="sim:barca:pre:predictions",
+                    info_line="GUESS Madrid 21:00",
+                ),
+            ),
+            Scenario(
+                id="barca_prematch_beer",
+                label="Barca: Match-Day Beer",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="MATCH BREW",
+                    summary="1h to kickoff! Jersey on, cold match-day beer poured.",
+                    details="Snacks ready, closing work tabs before kickoff.",
+                    preferred_emotion="beer",
+                    fallback_captions=[
+                        "Jersey on, cold beer poured! Visca el Barca!",
+                    ],
+                    event_signature="sim:barca:pre:beer",
+                    info_line="BREW | FCB 21:00",
+                ),
+            ),
             Scenario(
                 id="barca_kickoff",
                 label="Simulate Barca Kickoff",
@@ -353,6 +535,7 @@ class Plugin(BasePlugin):
                         "KICKOFF in El Clasico! Slack muted for the next 90 minutes.",
                     ],
                     event_signature="sim:barca:kickoff",
+                    info_line="KICKOFF vs Madrid",
                 ),
             ),
             Scenario(
@@ -368,6 +551,7 @@ class Plugin(BasePlugin):
                         "GOOOAL BARCA! 2-1 in the 78th minute! Visca el Barca!",
                     ],
                     event_signature="sim:barca:goal:2-1",
+                    info_line="GOAL! FCB 2-1 78'",
                 ),
             ),
             Scenario(
@@ -377,12 +561,13 @@ class Plugin(BasePlugin):
                 context=PluginContext(
                     badge="HT 1-1",
                     summary="HALF-TIME: FC Barcelona 1-1 Real Madrid (La Liga).",
-                    details="Tense 1-1 at the break. Quick espresso refill before 2nd half.",
+                    details="Tense 1-1 at the break. Quick refill before second half.",
                     preferred_emotion="nervous",
                     fallback_captions=[
-                        "Half-time 1-1! Grabbing espresso before second-half chaos.",
+                        "Half-time 1-1! Grabbing a refill before second-half chaos.",
                     ],
                     event_signature="sim:barca:ht:1-1",
+                    info_line="HT 1-1 vs Madrid",
                 ),
             ),
             Scenario(
@@ -398,6 +583,7 @@ class Plugin(BasePlugin):
                         "Full time 3-1! Three points secured, unmuting Slack to gloat.",
                     ],
                     event_signature="sim:barca:ft:3-1",
+                    info_line="FT 3-1 vs Madrid",
                 ),
             ),
         ]
