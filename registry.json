@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-15T21:59:06+00:00",
+  "updated_at": "2026-12-15T22:17:29+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -66,15 +66,15 @@
     {
       "id": "fc_barcelona",
       "name": "FC Barcelona Match Day",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "min_core_version": "2.0.0",
       "description": "Live FC Barcelona fixtures, 6-hour pre-match rituals (rewatch, FIFA, friendly predictions, beer), minute-by-minute live info line, timed GOAL celebrations, and short 1-2m Full-Time wrap-up via keyless ESPN API.",
       "priority": 85,
       "author": "lomosapience",
-      "changelog": "Yield smoothly back to normal Sloth behaviors 1-2 minutes after Full-Time (configurable full_time_display_seconds, default 90s).",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/fc_barcelona-1.3.1.zip",
-      "sha256": "39663c04f1d8646f240a2d0138e416cf2e4aa829fb732785726c245980019404",
-      "size_bytes": 44285,
+      "changelog": "Skip Full-Time wrap-up on cold restarts when a match was already finished before startup.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/fc_barcelona-1.3.2.zip",
+      "sha256": "93b7af0fcc9d4bde3b441a0a4b63fa0bf24fef9df8e04b0b8a4e100758ae035c",
+      "size_bytes": 44291,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/fc_barcelona/sprites/rewatch/frame_0.png",
       "sprites": [
         "rewatch",

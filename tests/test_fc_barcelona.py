@@ -208,7 +208,7 @@ def test_full_time_yields_after_90_seconds_and_skips_stale_restart() -> None:
         is None
     )
 
-    # Cold start 3 hours after kickoff on a finished match -> skips stale FT immediately
+    # Cold start right after a match is already finished (e.g. 2.1h past kickoff) -> skips FT immediately
     plugin_fresh = _load_plugin()
     assert (
         plugin_fresh._build_live_context(
@@ -216,7 +216,7 @@ def test_full_time_yields_after_90_seconds_and_skips_stale_restart() -> None:
             league_name="La Liga",
             opp_name="Girona",
             kickoff_local=kickoff,
-            now=kickoff + timedelta(hours=3),
+            now=kickoff + timedelta(hours=2, minutes=6),
             state="post",
             status_name="STATUS_FULL_TIME",
             detail="FT",

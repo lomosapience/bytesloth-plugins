@@ -221,9 +221,9 @@ class Plugin(BasePlugin):
 
             ft_hold = self._ft_until.get(match_id)
             if ft_hold is None:
-                # If ByteSloth started up long after a finished match (> 2.3h past kickoff), don't show stale FT
-                hours_since_kickoff = (now - kickoff_local).total_seconds() / 3600.0
-                if prev is None and hours_since_kickoff > 2.3:
+                # Only show the 90s Full-Time wrap-up when we actually observed the match prior to FT;
+                # cold restarts after a match is already over should skip FT cleanly.
+                if prev is None:
                     self._ft_done.add(match_id)
                     return None
                 ft_secs = max(30, min(600, int(full_time_display_seconds)))
