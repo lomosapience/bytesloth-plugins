@@ -1,19 +1,21 @@
 id: fc_barcelona
 name: FC Barcelona Match Day
-version: "1.2.1"
+version: "1.3.0"
 min_core_version: "2.0.0"
-description: Live FC Barcelona fixtures, 6-hour pre-match countdown rituals (rewatch, FIFA, friendly predictions, beer), and real-time scores via keyless ESPN API.
-changelog: Show clean 'FCB vs <Opponent> <HH:MM>' info_line across all pre-match stages.
+description: Live FC Barcelona fixtures, 6-hour pre-match rituals (rewatch, FIFA, friendly predictions, beer), minute-by-minute live info line, and timed GOAL celebrations via keyless ESPN API.
+changelog: Timeless pre-match phrases (no stale minute countdowns), live match-minute info_line refresh every minute, and timed GOAL! state lifting automatically after 45s.
 enabled: true
 priority: 85
 ttl_seconds: 600
 persona_hint: >
   Passionate yet anxious FC Barcelona fan cyber-sloth ("Visca el Barca!").
-  Counts down match day in stages: rewatching classic Barca highlights with
+  Enjoys match-day rituals in stages: rewatching classic Barca highlights with
   popcorn, warming up on FIFA, making friendly zero-money scoreline predictions
   with friends (strictly for fun, never real money), cracking a match-day beer,
   sweating over lineups, muting Slack at kickoff, and celebrating goals or
-  dramatizing defeats.
+  dramatizing defeats. NEVER write an exact remaining countdown in minutes or
+  hours (e.g. "in 27 minutes" or "2.5h left") because captions stay on screen
+  between updates; use timeless match-day phrasing or the fixed kickoff time.
 sprites:
   rewatch: "Close-up cyber-sloth in Barca jersey munching popcorn happily while rewatching classic Barca match highlights with play-triangle HUD on visor."
   fifa: "Close-up cyber-sloth in Barca jersey gripping a game controller intensely while playing FIFA warmup with crosshair HUD on visor."
@@ -44,6 +46,11 @@ settings:
     type: number
     default: 4
     description: Keeps post-match celebration/commiseration active up to this many hours after kickoff.
+  - key: goal_celebration_seconds
+    label: GOAL! Banner Duration (seconds)
+    type: number
+    default: 45
+    description: Seconds to hold the GOAL! celebration state after Barca scores before returning to normal live match view (recommended 30-60s).
   - key: match_dates
     label: Manual Override Match Dates (YYYY-MM-DD, optional)
     type: list
