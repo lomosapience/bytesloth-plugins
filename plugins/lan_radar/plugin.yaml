@@ -1,16 +1,22 @@
 id: lan_radar
 name: Home LAN Radar
-version: "1.0.0"
+version: "1.0.1"
 min_core_version: "2.0.0"
 description: >-
   Privacy-first home network presence tracker. Reads a read-only LAN snapshot
   written by an unprivileged zero-capability host probe to detect newcomers,
   greet tracked friends when they arrive home, and say see you later when they leave.
   Stays completely dormant if the host probe is not configured.
+setup_guide: |
+  Optional least-privilege host probe (keeps Docker in bridge mode with zero extra capabilities):
+  1. Run once on your Raspberry Pi host:
+  ```bash
+  cd ~/bytesloth && sudo bash plugins/lan_radar/scripts/install_host_probe.sh
+  ```
+  2. Open the **Home Radar** tab, click **Refresh Radar**, and move chosen devices to **Tracked Friends**.
+  3. To disable anytime: `sudo bash ~/bytesloth/plugins/lan_radar/scripts/uninstall_host_probe.sh`
 changelog: >-
-  Initial release: least-privilege read-only snapshot reader, quiet first-run baseline,
-  newcomer alerts, multi-device friend grouping, departure grace period, 4 animated 1-bit sprites,
-  and sandboxed systemd host probe scripts.
+  Add concise 3-step Quick Setup Guide in plugin.yaml for the Admin Dashboard.
 enabled: true
 priority: 94
 ttl_seconds: 45
