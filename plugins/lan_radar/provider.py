@@ -781,6 +781,232 @@ class Plugin(BasePlugin):
         self._save_state(state, settings)
         return self.get_dashboard_state(now_utc, settings or {})
 
+    # ---- Generic ByteSloth Declarative UI & Action Bridge ----
+
+    @staticmethod
+    def _format_ago(seconds: int | None) -> str:
+        if seconds is None:
+            return "never"
+        if seconds < 60:
+            return f"{seconds}s ago"
+        mins = seconds // 60
+        if mins < 60:
+            return f"{mins}m ago"
+        return f"{mins // 60}h {mins % 60}m ago"
+
+    @staticmethod
+    def _suggest_friend_name(hostname: str) -> str:
+        raw = str(hostname or "").strip()
+        if not raw:
+            return ""
+        cleaned = re.sub(
+            r"[-_ ]?(iphone|ipad|android|phone|pixel|galaxy|macbook|laptop|watch|air).*$",
+            "",
+            raw,
+            flags=re.IGNORECASE,
+        )
+        cleaned = re.sub(r"['’]s$", "", cleaned, flags=re.IGNORECASE)
+        if "iphone" in raw.lower() and len(cleaned) > 4 and cleaned.endswith("s"):
+            cleaned = cleaned[:-1]
+        cleaned = re.sub(r"[-_]+", " ", cleaned).strip()
+        return (cleaned or raw)[:32]
+
+    def get_ui_state(self, now: datetime, settings: dict[str, Any]) -> dict[str, Any]:
+        """Return generic declarative `two_column_tracker` JSON view for ByteSloth core."""
+        raw = self.get_dashboard_state(now, settings)
+        counts = raw["counts"]
+        status = raw["scanner_status"]
+
+        if status == "active":
+            status_text = f"Active ({self._format_ago(raw['snapshot_age_seconds'])})"
+            status_tone = "ok"
+        elif status == "stale":
+            status_text = f"Stale ({self._format_ago(raw['snapshot_age_seconds'])}) - Dormant"
+            status_tone = "warn"
+        elif status == "invalid":
+            status_text = "Invalid Snapshot - Dormant"
+            status_tone = "warn"
+        else:
+            status_text = "Host Probe Not Set Up - Dormant"
+            status_tone = "muted"
+
+        badge = f"!{counts['newcomers']}" if counts["newcomers"] > 0 else str(counts["friends_home"])
+
+        banner = None
+        ev = raw.get("active_event")
+        if ev:
+            ev_type = ev.get("type", "")
+            label = ev.get("label", "")
+            if ev_type == "friend_arrived":
+                text = f"Active E-Ink Banner: Welcome Home, {label}!"
+                tone = "ok"
+            elif ev_type == "friend_left":
+                text = f"Active E-Ink Banner: See You Later, {label}"
+                tone = "ok"
+            else:
+                ip = f" / {ev['ip']}" if ev.get("ip") else ""
+                text = f"Active E-Ink Alert: Newcomer detected ({label}{ip})"
+                tone = "warn"
+            banner = {
+                "text": text,
+                "tone": tone,
+                "action": {"name": "dismiss", "label": "Dismiss Banner", "payload": {}},
+            }
+
+        left_items: list[dict[str, Any]] = []
+        for d in raw["devices"]:
+            tags: list[dict[str, str]] = []
+            if d["is_newcomer"]:
+                tags.append({"text": "NEWCOMER", "tone": "warn"})
+            if d["is_self"]:
+                tags.append({"text": "THIS PI", "tone": "muted"})
+            if d["is_friend"]:
+                tags.append({"text": f"FRIEND: {d['friend_name']}", "tone": "ok"})
+            elif d["is_known"] and not d["is_self"]:
+                tags.append({"text": "KNOWN", "tone": "muted"})
+
+            item_dict: dict[str, Any] = {
+                "id": d["mac"],
+                "title": d["display_label"] or d["ip"] or d["mac"],
+                "online": bool(d["online"]),
+                "highlight": "warn" if d["is_newcomer"] else ("" if d["online"] else "muted"),
+                "time_label": self._format_ago(d["seconds_ago"]),
+                "meta": f"{d['ip'] or '--'} · {d['mac']} · {d['vendor'] or 'Unknown'}",
+                "tags": tags,
+            }
+            if not d["is_self"] and not d["is_friend"]:
+                item_dict["input"] = {
+                    "key": "friend_name",
+                    "placeholder": "Friend name (e.g. Sergei)",
+                    "value": self._suggest_friend_name(d.get("hostname", "")),
+                    "max_length": 40,
+                }
+                actions = [
+                    {
+                        "name": "follow",
+                        "label": "Follow as Friend ->",
+                        "style": "primary",
+                        "include_input": True,
+                        "payload": {"mac": d["mac"], "device_label": d["display_label"] or ""},
+                    }
+                ]
+                if d["is_newcomer"]:
+                    actions.append(
+                        {
+                            "name": "mark_known",
+                            "label": "Mark Known",
+                            "style": "secondary",
+                            "payload": {"mac": d["mac"]},
+                        }
+                    )
+                item_dict["actions"] = actions
+            left_items.append(item_dict)
+
+        right_items: list[dict[str, Any]] = []
+        for f in raw["friends"]:
+            is_home = f["status"] == "home"
+            sub_items = []
+            for dev in f["devices"]:
+                ip_part = f" · {dev['ip']}" if dev.get("ip") else ""
+                sub_items.append(
+                    {
+                        "title": dev["device_label"] or dev["hostname"] or dev["ip"] or dev["mac"],
+                        "meta": f"({dev['mac']}{ip_part})",
+                        "online": bool(dev["online"]),
+                        "actions": [
+                            {
+                                "name": "follow",
+                                "label": "Rename",
+                                "style": "ghost",
+                                "prompt": {
+                                    "key": "friend_name",
+                                    "message": "New friend name (use the same name on multiple devices to group them):",
+                                    "default": f["name"],
+                                },
+                                "payload": {
+                                    "mac": dev["mac"],
+                                    "device_label": dev["device_label"] or "",
+                                },
+                            },
+                            {
+                                "name": "unfollow",
+                                "label": "<- Unfollow",
+                                "style": "ghost",
+                                "payload": {"mac": dev["mac"]},
+                            },
+                        ],
+                    }
+                )
+            right_items.append(
+                {
+                    "id": f["name"].lower(),
+                    "title": f["name"],
+                    "online": is_home,
+                    "highlight": "" if is_home else "muted",
+                    "time_label": f"{len(f['devices'])} device(s)",
+                    "tags": [{"text": "HOME" if is_home else "AWAY", "tone": "ok" if is_home else "muted"}],
+                    "sub_items": sub_items,
+                }
+            )
+
+        return {
+            "badge": badge,
+            "status_text": status_text,
+            "status_tone": status_tone,
+            "show_setup_guide": status != "active",
+            "meta": [
+                {"label": "Snapshot", "value": raw["snapshot_path"], "code": True},
+                {"label": "Subnet", "value": raw["subnet"] or "--"},
+                {"label": "Online", "value": f"{counts['online']} / {counts['total']}"},
+                {"label": "Newcomers", "value": str(counts["newcomers"])},
+                {"label": "Friends Home", "value": f"{counts['friends_home']} / {counts['friends_total']}"},
+            ],
+            "banner": banner,
+            "left_count": f"{counts['online']} online / {counts['total']} seen",
+            "left_empty": (
+                "No LAN devices reported in the latest snapshot yet."
+                if status == "active"
+                else "Host LAN probe is not configured yet. Follow the Quick Setup Guide above to enable discovery."
+            ),
+            "left_items": left_items,
+            "right_count": f"{counts['friends_home']} / {counts['friends_total']} home",
+            "right_empty": "No friends followed yet. Pick a device on the left and click Follow as Friend ->.",
+            "right_items": right_items,
+        }
+
+    def handle_action(
+        self,
+        action: str,
+        payload: dict[str, Any],
+        now: datetime,
+        settings: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Dispatch declarative UI actions (`follow`, `unfollow`, `mark_known`, `dismiss`)."""
+        if action == "follow":
+            mac = str(payload.get("mac") or "")
+            friend_name = str(payload.get("friend_name") or "").strip()
+            device_label = str(payload.get("device_label") or "")
+            self.follow_as_friend(mac, friend_name, device_label, now=now, settings=settings)
+            msg = f"Now following {friend_name}!"
+        elif action == "unfollow":
+            mac = str(payload.get("mac") or "")
+            self.unfollow_friend(mac, now=now, settings=settings)
+            msg = "Unfollowed device (moved back to Known)"
+        elif action == "mark_known":
+            mac = str(payload.get("mac") or "")
+            self.mark_known(mac, now=now, settings=settings)
+            msg = "Device marked as known"
+        elif action == "dismiss":
+            self.dismiss_active_event(now=now, settings=settings)
+            msg = "Radar banner dismissed"
+        else:
+            raise ValueError(f"Unknown lan_radar action: {action!r}")
+
+        return {
+            "message": msg,
+            "view": self.get_ui_state(now, settings),
+        }
+
     def get_preview_scenarios(self) -> list[Scenario]:
         return [
             Scenario(

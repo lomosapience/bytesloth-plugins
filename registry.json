@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-15T21:18:12+00:00",
+  "updated_at": "2026-12-15T21:46:24+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -26,15 +26,15 @@
     {
       "id": "lan_radar",
       "name": "Home LAN Radar",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "min_core_version": "2.0.0",
       "description": "Privacy-first home network presence tracker. Reads a read-only LAN snapshot written by an unprivileged zero-capability host probe to detect newcomers, greet tracked friends when they arrive home, and say see you later when they leave. Stays completely dormant if the host probe is not configured.",
       "priority": 94,
       "author": "lomosapience",
-      "changelog": "Add concise 3-step Quick Setup Guide in plugin.yaml for the Admin Dashboard.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.0.1.zip",
-      "sha256": "45cd9144a20aa716c27c2261ac3731eec83b33a0d3fe07acbe7fe0fdfa0001ac",
-      "size_bytes": 34508,
+      "changelog": "Migrate Home Radar UI and actions onto ByteSloth's generic declarative ui_panel and /api/plugins/{id}/action bridge (zero plugin-specific core code).",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.1.0.zip",
+      "sha256": "dff1b4d9f9efa036c5b7a7e9a1737bf7d4d8db01de412cdd0647c41cdff374f0",
+      "size_bytes": 36978,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/lan_radar/sprites/radar_scan/frame_0.png",
       "sprites": [
         "radar_scan",

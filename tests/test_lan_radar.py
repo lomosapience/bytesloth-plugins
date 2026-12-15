@@ -135,3 +135,28 @@ def test_baseline_newcomer_friend_arrival_departure_and_multidevice(tmp_path: Pa
     assert ctx_home.preferred_emotion == "welcome_home"
     assert ctx_home.info_line == "HOME: Sergei"
     assert ctx_home.event_signature.startswith("radar:home:sergei:")
+
+    # Verify generic declarative UI & Action bridge (`get_ui_state` + `handle_action`)
+    assert plugin.manifest.ui_panel is not None
+    assert plugin.manifest.ui_panel.type == "two_column_tracker"
+    ui = plugin.get_ui_state(t5, cfg)
+    assert ui["status_tone"] == "ok"
+    assert ui["show_setup_guide"] is False
+    assert ui["banner"] is not None
+    assert "Welcome Home, Sergei" in ui["banner"]["text"]
+
+    dismiss_res = plugin.handle_action("dismiss", {}, t5, cfg)
+    assert dismiss_res["view"]["banner"] is None
+
+    unfollow_res = plugin.handle_action("unfollow", {"mac": sergei_phone["mac"]}, t5, cfg)
+    assert "Unfollowed" in unfollow_res["message"]
+
+    follow_res = plugin.handle_action(
+        "follow",
+        {"mac": sergei_phone["mac"], "friend_name": "Sergei", "device_label": "Sergeis-iPhone"},
+        t5,
+        cfg,
+    )
+    assert follow_res["message"] == "Now following Sergei!"
+    assert any(item["title"] == "Sergei" for item in follow_res["view"]["right_items"])
+
