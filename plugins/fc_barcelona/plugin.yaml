@@ -1,9 +1,9 @@
 id: fc_barcelona
 name: FC Barcelona Match Day
-version: "1.3.0"
+version: "1.3.1"
 min_core_version: "2.0.0"
-description: Live FC Barcelona fixtures, 6-hour pre-match rituals (rewatch, FIFA, friendly predictions, beer), minute-by-minute live info line, and timed GOAL celebrations via keyless ESPN API.
-changelog: Timeless pre-match phrases (no stale minute countdowns), live match-minute info_line refresh every minute, and timed GOAL! state lifting automatically after 45s.
+description: Live FC Barcelona fixtures, 6-hour pre-match rituals (rewatch, FIFA, friendly predictions, beer), minute-by-minute live info line, timed GOAL celebrations, and short 1-2m Full-Time wrap-up via keyless ESPN API.
+changelog: Yield smoothly back to normal Sloth behaviors 1-2 minutes after Full-Time (configurable full_time_display_seconds, default 90s).
 enabled: true
 priority: 85
 ttl_seconds: 600
@@ -51,6 +51,11 @@ settings:
     type: number
     default: 45
     description: Seconds to hold the GOAL! celebration state after Barca scores before returning to normal live match view (recommended 30-60s).
+  - key: full_time_display_seconds
+    label: Full-Time Wrap-Up Duration (seconds)
+    type: number
+    default: 90
+    description: Seconds to show the Full-Time score after the final whistle before switching back to normal Sloth behaviors (recommended 60-120s).
   - key: match_dates
     label: Manual Override Match Dates (YYYY-MM-DD, optional)
     type: list

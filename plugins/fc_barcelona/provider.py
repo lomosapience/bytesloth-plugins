@@ -74,6 +74,9 @@ class Plugin(BasePlugin):
         self._match_state: dict[str, tuple[int, int, str]] = {}
         # match_id -> (expires_at, barca_score, opp_score, scorer_note)
         self._goal_until: dict[str, tuple[datetime, int, int, str]] = {}
+        # match_id -> expires_at for short Full-Time wrap-up banner (default 90s)
+        self._ft_until: dict[str, datetime] = {}
+        self._ft_done: set[str] = set()
 
     def _build_prematch_context(
         self,
@@ -201,17 +204,36 @@ class Plugin(BasePlugin):
         o_score: int | None,
         latest_goal: str = "",
         goal_celebration_seconds: int = 45,
-    ) -> PluginContext:
-        """Build a real-time PluginContext with Staged Pre-Match / Kickoff / Timed Goal / Half-Time / Full-Time."""
+        full_time_display_seconds: int = 90,
+    ) -> PluginContext | None:
+        """Build a real-time PluginContext with Staged Pre-Match / Kickoff / Timed Goal / Half-Time / Timed Full-Time."""
         kickoff_hhmm = kickoff_local.strftime("%H:%M")
         opp_short = _short_opp(opp_name, 11)
         bs = b_score if b_score is not None else 0
         os_ = o_score if o_score is not None else 0
         prev = self._match_state.get(match_id)
 
-        # 1. FULL TIME / MATCH FINISHED
+        # 1. FULL TIME / MATCH FINISHED (brief 1-2 min wrap-up, then yield back to normal Sloth behaviors)
         if state == "post" or "FULL_TIME" in status_name or "FINAL" in status_name:
             self._goal_until.pop(match_id, None)
+            if match_id in self._ft_done:
+                return None
+
+            ft_hold = self._ft_until.get(match_id)
+            if ft_hold is None:
+                # If ByteSloth started up long after a finished match (> 2.3h past kickoff), don't show stale FT
+                hours_since_kickoff = (now - kickoff_local).total_seconds() / 3600.0
+                if prev is None and hours_since_kickoff > 2.3:
+                    self._ft_done.add(match_id)
+                    return None
+                ft_secs = max(30, min(600, int(full_time_display_seconds)))
+                ft_hold = now + timedelta(seconds=ft_secs)
+                self._ft_until[match_id] = ft_hold
+            elif now >= ft_hold:
+                self._ft_until.pop(match_id, None)
+                self._ft_done.add(match_id)
+                return None
+
             outcome = "win" if bs > os_ else ("loss" if bs < os_ else "draw")
             self._match_state[match_id] = (bs, os_, f"ft:{outcome}")
             if outcome == "win":
@@ -225,7 +247,7 @@ class Plugin(BasePlugin):
                         f"FT {bs}-{os_} vs {opp_name}! Unmuting Slack just to celebrate.",
                     ],
                     event_signature=f"barca:{match_id}:ft:{bs}-{os_}:{outcome}",
-                    live_poll_seconds=300,
+                    live_poll_seconds=30,
                     info_line=f"FT {bs}-{os_} vs {opp_short}",
                 )
             if outcome == "loss":
@@ -239,7 +261,7 @@ class Plugin(BasePlugin):
                         "Rough final whistle for Barca. Needs immediate comfort coffee.",
                     ],
                     event_signature=f"barca:{match_id}:ft:{bs}-{os_}:{outcome}",
-                    live_poll_seconds=300,
+                    live_poll_seconds=30,
                     info_line=f"FT {bs}-{os_} vs {opp_short}",
                 )
             return PluginContext(
@@ -251,7 +273,7 @@ class Plugin(BasePlugin):
                     f"Full time draw {bs}-{os_} vs {opp_name}. Heart rate still high.",
                 ],
                 event_signature=f"barca:{match_id}:ft:{bs}-{os_}:{outcome}",
-                live_poll_seconds=300,
+                live_poll_seconds=30,
                 info_line=f"FT {bs}-{os_} vs {opp_short}",
             )
 
@@ -393,6 +415,7 @@ class Plugin(BasePlugin):
         pre_hours: float,
         post_hours: float,
         goal_celebration_seconds: int = 45,
+        full_time_display_seconds: int = 90,
     ) -> PluginContext | None:
         async with httpx.AsyncClient(timeout=6.0) as client:
             for league_slug, league_name in ESPN_LEAGUES:
@@ -473,6 +496,7 @@ class Plugin(BasePlugin):
                         o_score=_parse_score(opp or {}),
                         latest_goal=_latest_goal_detail(comp),
                         goal_celebration_seconds=goal_celebration_seconds,
+                        full_time_display_seconds=full_time_display_seconds,
                     )
         return None
 
@@ -484,7 +508,8 @@ class Plugin(BasePlugin):
             pre_h = float(settings.get("pre_match_hours", 6))
             post_h = float(settings.get("post_match_hours", 4))
             goal_secs = int(float(settings.get("goal_celebration_seconds", 45)))
-            live = await self._fetch_espn_live(now, team_id, pre_h, post_h, goal_secs)
+            ft_secs = int(float(settings.get("full_time_display_seconds", 90)))
+            live = await self._fetch_espn_live(now, team_id, pre_h, post_h, goal_secs, ft_secs)
             if live is not None:
                 return live
 
