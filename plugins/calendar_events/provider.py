@@ -31,7 +31,6 @@ class Plugin(BasePlugin):
             return None
 
         lead_mins = max(15.0, float(settings.get("lead_hours", 2)) * 60.0)
-        duration_mins = max(10.0, float(settings.get("duration_minutes", 60)))
         morning_preview = bool(settings.get("morning_preview_enabled", True))
 
         candidates: list[tuple[float, dict[str, Any], datetime]] = []
@@ -42,16 +41,16 @@ class Plugin(BasePlugin):
             if ev_dt is None:
                 continue
             mins_until = (ev_dt - now).total_seconds() / 60.0
-            # Skip already expired events
-            if mins_until < -duration_mins:
+            # Once the appointment has started, yield immediately back to other behaviors
+            if mins_until <= 0:
                 continue
             candidates.append((mins_until, item, ev_dt))
 
         if not candidates:
             return None
 
-        # Prioritize the soonest upcoming or currently active appointment
-        candidates.sort(key=lambda tup: abs(tup[0]))
+        # Prioritize the soonest upcoming appointment
+        candidates.sort(key=lambda tup: tup[0])
 
         for mins_until, item, ev_dt in candidates:
             desc = str(item.get("description") or "Scheduled appointment").strip()
@@ -62,25 +61,7 @@ class Plugin(BasePlugin):
             has_bespoke_sprite = bool(valid_saved and valid_saved not in GENERIC_STARTER_SPRITES)
             saved_badge = str(item.get("badge") or "").strip()[:12].upper()
 
-            # 1. Active appointment window (0 to +duration_minutes)
-            if -duration_mins <= mins_until <= 0:
-                elapsed = max(0, int(round(-mins_until)))
-                emotion = valid_saved or "focus"
-                return PluginContext(
-                    badge=saved_badge or "IN EVENT",
-                    summary=f"Appointment underway ({hhmm}): {desc}",
-                    details=f"Scheduled for {ev_dt.strftime('%Y-%m-%d %H:%M')} ({elapsed}m elapsed). Wishing you a smooth appointment.",
-                    preferred_emotion=emotion,
-                    fallback_captions=[
-                        f"Now ({hhmm}): {desc[:48]}!",
-                        f"Hope {desc[:36]} is going smoothly!",
-                    ],
-                    event_signature=f"cal:{ev_id}:active",
-                    live_poll_seconds=180,
-                    info_line=f"NOW: {desc[:17]}",
-                )
-
-            # 2. Urgent final 30 minutes ("grab your keys and go!")
+            # 1. Urgent final 30 minutes ("grab your keys and go!")
             if 0 < mins_until <= 30:
                 m_left = max(1, int(round(mins_until)))
                 emotion = valid_saved if has_bespoke_sprite else "hurry"

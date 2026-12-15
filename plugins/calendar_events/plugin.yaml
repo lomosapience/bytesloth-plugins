@@ -1,9 +1,9 @@
 id: calendar_events
 name: Calendar & Appointments
-version: "1.0.0"
+version: "1.0.1"
 min_core_version: "2.0.0"
-description: Scheduled one-time date & time appointments (vet visits, dentist, flights, meetings) with staged reminders, auto-expiry, and AI custom sprite proposals.
-changelog: Initial v1.0.0 release with 4 starter animated portraits (reminder, hurry, focus, travel), staged countdown reminders, morning heads-up, and AI custom sprite proposals.
+description: Scheduled one-time date & time appointments (vet visits, dentist, flights, meetings) with staged reminders, start-time expiry, and AI custom sprite proposals.
+changelog: Yield screen back to other behaviors immediately once a scheduled appointment starts.
 enabled: true
 priority: 95
 ttl_seconds: 120
@@ -28,11 +28,6 @@ settings:
     type: number
     default: 2
     description: Starts showing appointment reminders this many hours before the scheduled start time.
-  - key: duration_minutes
-    label: Active Event Window (minutes after start)
-    type: number
-    default: 60
-    description: Keeps appointment active this many minutes after start time before automatically expiring.
   - key: morning_preview_enabled
     label: Morning-Of Heads-Up (08:00-09:00)
     type: boolean

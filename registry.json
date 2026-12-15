@@ -1,20 +1,20 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-15T19:13:16+00:00",
+  "updated_at": "2026-12-15T19:29:56+00:00",
   "plugins": [
     {
       "id": "calendar_events",
       "name": "Calendar & Appointments",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "min_core_version": "2.0.0",
-      "description": "Scheduled one-time date & time appointments (vet visits, dentist, flights, meetings) with staged reminders, auto-expiry, and AI custom sprite proposals.",
+      "description": "Scheduled one-time date & time appointments (vet visits, dentist, flights, meetings) with staged reminders, start-time expiry, and AI custom sprite proposals.",
       "priority": 95,
       "author": "lomosapience",
-      "changelog": "Initial v1.0.0 release with 4 starter animated portraits (reminder, hurry, focus, travel), staged countdown reminders, morning heads-up, and AI custom sprite proposals.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/calendar_events-1.0.0.zip",
-      "sha256": "51148b63bed9e8dce40e770e6980ca5d2255b7962282a5d8a5750a9a84afdf83",
-      "size_bytes": 22086,
+      "changelog": "Yield screen back to other behaviors immediately once a scheduled appointment starts.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/calendar_events-1.0.1.zip",
+      "sha256": "b0a5cfdd35cb7e5e15a7113ab0186eb884f3dd8e0c6d3dd9ab00bba60899b388",
+      "size_bytes": 21841,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/calendar_events/sprites/reminder/frame_0.png",
       "sprites": [
         "reminder",
