@@ -1,0 +1,40 @@
+id: calendar_events
+name: Calendar & Appointments
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: Scheduled one-time date & time appointments (vet visits, dentist, flights, meetings) with staged reminders, auto-expiry, and AI custom sprite proposals.
+changelog: Initial v1.0.0 release with 4 starter animated portraits (reminder, hurry, focus, travel), staged countdown reminders, morning heads-up, and AI custom sprite proposals.
+enabled: true
+priority: 95
+ttl_seconds: 120
+persona_hint: >
+  Organized yet witty cyber-sloth personal assistant tracking your scheduled
+  appointments. Gives helpful morning heads-ups, calm 2-hour reminders, gentle
+  last-30-minute "grab your keys and go!" nudges, and supportive quips during
+  appointments (vet visits, doctors, meetings, flights, errands).
+sprites:
+  reminder: "Close-up cyber-sloth in hoodie checking its wristwatch with a floating calendar icon and clock HUD on visor."
+  hurry: "Close-up rushed cyber-sloth in hoodie grabbing backpack strap and jingling keys with exclamation HUD on visor."
+  focus: "Close-up attentive cyber-sloth in hoodie holding a clipboard checklist and pen with checkmark HUD on visor."
+  travel: "Close-up cheerful cyber-sloth in hoodie wearing a travel neck pillow, holding a ticket and flashing a peace sign with arrow HUD on visor."
+settings:
+  - key: events
+    label: Scheduled Appointments (Date + Time)
+    type: calendar_events
+    default: []
+    description: Add one-time appointments (YYYY-MM-DD + HH:MM). AI picks a starter face and proposes bespoke custom sprites (e.g. a dog for a vet visit) in the Evolution tab.
+  - key: lead_hours
+    label: Reminder Lead Time (hours before event)
+    type: number
+    default: 2
+    description: Starts showing appointment reminders this many hours before the scheduled start time.
+  - key: duration_minutes
+    label: Active Event Window (minutes after start)
+    type: number
+    default: 60
+    description: Keeps appointment active this many minutes after start time before automatically expiring.
+  - key: morning_preview_enabled
+    label: Morning-Of Heads-Up (08:00-09:00)
+    type: boolean
+    default: true
+    description: Shows a brief morning heads-up between 08:00 and 09:00 on days you have a scheduled appointment later.
