@@ -77,6 +77,44 @@ def poke_subnet_udp(network: ipaddress.IPv4Network, self_ip: str, settle_seconds
     time.sleep(max(0.2, settle_seconds))
 
 
+def read_linux_ip_neigh(network: ipaddress.IPv4Network) -> list[tuple[str, str]] | None:
+    """Read actively REACHABLE neighbor entries via unprivileged `ip -4 neigh show`.
+
+    Unlike `/proc/net/arp` (which leaves `STALE` departed devices flagged 0x2 for 15-30m),
+    `ip neigh` exposes exact kernel states so departed phones drop offline cleanly.
+    Returns None if `ip` binary is unavailable so caller can fall back to `/proc/net/arp`.
+    """
+    try:
+        out = subprocess.check_output(["ip", "-4", "neigh", "show"], text=True, timeout=5)
+    except (FileNotFoundError, subprocess.SubprocessError, OSError):
+        return None
+
+    entries: list[tuple[str, str]] = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        ip_str = parts[0]
+        state = parts[-1].upper()
+        if state not in {"REACHABLE", "PERMANENT"}:
+            continue
+        try:
+            ip_obj = ipaddress.IPv4Address(ip_str)
+        except ValueError:
+            continue
+        if ip_obj not in network:
+            continue
+        if "lladdr" not in parts:
+            continue
+        ll_idx = parts.index("lladdr")
+        if ll_idx + 1 >= len(parts):
+            continue
+        mac = normalize_mac(parts[ll_idx + 1])
+        if mac:
+            entries.append((str(ip_obj), mac))
+    return entries
+
+
 def read_linux_proc_arp(network: ipaddress.IPv4Network) -> list[tuple[str, str]]:
     """Read complete/reachable neighbor entries from `/proc/net/arp` inside `network`."""
     arp_path = Path("/proc/net/arp")
@@ -180,7 +218,7 @@ def atomic_write_json(path: Path, payload: dict) -> None:
         raise
 
 
-def build_snapshot(subnet_arg: str | None = None, settle_seconds: float = 0.85) -> dict:
+def build_snapshot(subnet_arg: str | None = None, settle_seconds: float = 6.5) -> dict:
     host_ip = detect_local_ip()
     if subnet_arg:
         network = ipaddress.IPv4Network(subnet_arg, strict=False)
@@ -193,7 +231,8 @@ def build_snapshot(subnet_arg: str | None = None, settle_seconds: float = 0.85) 
     poke_subnet_udp(network, host_ip, settle_seconds=settle_seconds)
 
     if platform.system() == "Linux":
-        pairs = read_linux_proc_arp(network)
+        neigh_pairs = read_linux_ip_neigh(network)
+        pairs = neigh_pairs if neigh_pairs is not None else read_linux_proc_arp(network)
     else:
         pairs = read_macos_arp(network)
 
@@ -239,8 +278,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--settle",
         type=float,
-        default=0.85,
-        help="Seconds to wait for kernel ARP replies after UDP poke (default: 0.85).",
+        default=6.5,
+        help="Seconds to wait for kernel ARP DELAY->PROBE->REACHABLE resolution (default: 6.5).",
     )
     args = parser.parse_args(argv)
 

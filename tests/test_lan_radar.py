@@ -73,6 +73,7 @@ def test_baseline_newcomer_friend_arrival_departure_and_multidevice(tmp_path: Pa
         "snapshot_path": str(snap),
         "state_path": str(state_file),
         "alert_newcomers": True,
+        "use_arp_for_friends": True,
         "away_grace_minutes": 12,
         "event_display_minutes": 10,
         "stale_snapshot_minutes": 10,
@@ -159,4 +160,58 @@ def test_baseline_newcomer_friend_arrival_departure_and_multidevice(tmp_path: Pa
     )
     assert follow_res["message"] == "Now following Sergei!"
     assert any(item["title"] == "Sergei" for item in follow_res["view"]["right_items"])
+
+
+def test_hybrid_location_presence_webhook_and_no_arp_flapping(tmp_path: Path) -> None:
+    import pytest
+
+    plugin = _load_plugin()
+    t0 = datetime(2026, 12, 16, 19, 0, tzinfo=timezone.utc)
+    snap = tmp_path / "missing_snapshot.json"
+    state_file = tmp_path / "state.json"
+    cfg = {
+        "snapshot_path": str(snap),
+        "state_path": str(state_file),
+        "webhook_token": "topsecret123",
+        "use_arp_for_friends": False,
+        "event_display_minutes": 3,
+    }
+
+    # Wrong token is rejected
+    with pytest.raises(ValueError, match="Invalid webhook token"):
+        plugin.handle_action(
+            "presence",
+            {"person": "Sergei", "state": "home", "token": "wrong"},
+            t0,
+            cfg,
+        )
+
+    # Valid GPS arrival triggers Welcome Home immediately (even without a LAN snapshot!)
+    res_home = plugin.handle_action(
+        "presence",
+        {"person": "Sergei", "state": "home", "token": "topsecret123"},
+        t0,
+        cfg,
+    )
+    assert "Welcome home" in res_home["message"]
+    ctx_home = asyncio.run(plugin.fetch_context(t0 + timedelta(seconds=10), cfg))
+    assert ctx_home is not None
+    assert ctx_home.preferred_emotion == "welcome_home"
+    assert ctx_home.info_line == "HOME: Sergei"
+    assert ctx_home.live_poll_seconds == 15
+
+    # Valid GPS departure triggers See You Later immediately
+    t1 = t0 + timedelta(minutes=20)
+    res_away = plugin.handle_action(
+        "presence",
+        {"person": "Sergei", "state": "leave", "token": "topsecret123"},
+        t1,
+        cfg,
+    )
+    assert "See you later" in res_away["message"]
+    ctx_bye = asyncio.run(plugin.fetch_context(t1 + timedelta(seconds=10), cfg))
+    assert ctx_bye is not None
+    assert ctx_bye.preferred_emotion == "see_you_later"
+    assert ctx_bye.info_line == "BYE: Sergei"
+
 

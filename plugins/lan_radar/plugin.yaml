@@ -1,37 +1,45 @@
 id: lan_radar
 name: Home LAN Radar
-version: "1.1.0"
+version: "1.2.0"
 min_core_version: "2.0.0"
 description: >-
-  Privacy-first home network presence tracker. Reads a read-only LAN snapshot
-  written by an unprivileged zero-capability host probe to detect newcomers,
-  greet tracked friends when they arrive home, and say see you later when they leave.
-  Stays completely dormant if the host probe is not configured.
+  Hybrid home presence & LAN newcomer tracker. Uses a zero-capability host probe to
+  spot unknown Wi-Fi newcomers immediately, plus a token-protected Location/GPS webhook
+  (iOS Shortcuts / Apple Home / Home Assistant) for rock-solid Welcome Home and See You
+  Later greetings without iPhone Wi-Fi sleep false alarms.
 setup_guide: |
-  Optional least-privilege host probe (keeps Docker in bridge mode with zero extra capabilities):
-  1. Run once on your Raspberry Pi host:
+  **1. LAN Newcomer Detection (Pi Host Probe, zero container capabilities):**
   ```bash
   cd ~/bytesloth && sudo bash plugins/lan_radar/scripts/install_host_probe.sh
   ```
-  2. Open the **Home Radar** tab, click **Refresh**, and move chosen devices to **Tracked Friends**.
-  3. To disable anytime: `sudo bash ~/bytesloth/plugins/lan_radar/scripts/uninstall_host_probe.sh`
+  **2. Location-Based Greet / Bye (iOS Shortcuts / Apple Home / Home Assistant):**
+  Set an optional `Webhook Secret Token` below, then POST on Arrive (`"home"`) or Leave (`"away"`):
+  ```bash
+  curl -X POST http://<pi-ip>:8080/api/plugins/lan_radar/action/presence \
+    -H "Content-Type: application/json" \
+    -d '{"payload":{"person":"Sergei","state":"home","token":"YOUR_TOKEN"}}'
+  ```
+  Tip: For **Leave Home** when off Wi-Fi, trigger the Shortcut from an Apple Home Hub (HomePod/Apple TV), Home Assistant, or over Tailscale/WireGuard.
 changelog: >-
-  Migrate Home Radar UI and actions onto ByteSloth's generic declarative ui_panel and /api/plugins/{id}/action bridge (zero plugin-specific core code).
+  Hybrid v1.2.0: added token-protected Location/GPS presence webhook (`action/presence`)
+  for flap-free iPhone Welcome Home / See You Later greetings, upgraded host probe to
+  `ip -4 neigh show` REACHABLE-only filtering, fixed snapshot timestamp deduplication,
+  and lowered ttl_seconds to 15s so short banners display reliably.
 enabled: true
 priority: 94
-ttl_seconds: 45
+ttl_seconds: 15
 ui_panel:
   type: two_column_tracker
   tab_label: Home Radar
-  subtitle: "read-only host snapshot · zero container capabilities"
+  subtitle: "hybrid LAN newcomers + GPS/webhook presence"
   left_title: Currently on Network
-  left_description: "Move chosen devices (e.g. Sergei's iPhone) to Tracked Friends on the right to greet them on arrival and say see you later when they leave."
-  right_title: Tracked Friends
-  right_description: "Assign the same friend name to multiple devices (phone + laptop) to group them as one person."
+  left_description: "Live LAN devices from the host probe. Classify unknown newcomers or optionally follow a device by MAC."
+  right_title: Tracked Friends (GPS & MAC)
+  right_description: "People tracked via Location webhooks (zero Wi-Fi sleep flapping) or MAC. Use Home/Away buttons to test greetings."
 persona_hint: >-
-  You are ByteSloth keeping an affectionate yet slightly nosy eye on the home Wi-Fi.
+  You are ByteSloth keeping an affectionate yet slightly nosy eye on the home.
   Greet returning friends warmly with playful wit, give departing friends a cozy see-you-later,
-  and react with amusing detective suspicion when an unknown newcomer joins the network.
+  and react with amusing detective suspicion when an unknown newcomer joins the Wi-Fi.
   Never invent device names or people not listed in the context. Keep captions <= 70 ASCII chars.
 sprites:
   radar_scan:
@@ -53,24 +61,38 @@ settings:
     default: "/app/radar/snapshot.json"
     description: >-
       Read-only JSON snapshot written by the unprivileged host systemd probe
-      (mounted at /app/radar:ro in docker-compose.pi.yml). Plugin stays dormant if absent.
+      (mounted at /app/radar:ro in docker-compose.pi.yml). LAN discovery stays dormant if absent.
+  - key: webhook_token
+    label: Location Webhook Secret Token (optional)
+    type: string
+    default: ""
+    description: >-
+      Shared secret required in `payload.token` for `POST /api/plugins/lan_radar/action/presence`.
+      Recommended when calling from iOS Shortcuts / Apple Home / Tailscale.
   - key: alert_newcomers
-    label: Alert on Newcomers
+    label: Alert on LAN Newcomers
     type: boolean
     default: true
-    description: "Immediately notify when an unknown MAC address appears on the home network."
+    description: "Immediately notify on the e-ink display when an unknown MAC address joins the Wi-Fi."
+  - key: use_arp_for_friends
+    label: Also Greet/Bye by Wi-Fi MAC (ARP)
+    type: boolean
+    default: false
+    description: >-
+      Off by default in Hybrid mode so sleeping iPhones never cause false leave/arrive spam.
+      Enable only if you prefer Wi-Fi MAC presence instead of Location webhooks.
   - key: away_grace_minutes
-    label: Away Grace Period (minutes)
+    label: Wi-Fi MAC Away Grace Period (minutes)
     type: number
     default: 12
-    description: "How long a friend's devices must be unseen before announcing departure (prevents sleeping-phone false alarms)."
+    description: "Used only when 'Also Greet/Bye by Wi-Fi MAC' is enabled."
   - key: event_display_minutes
     label: Event Banner Duration (minutes)
     type: number
-    default: 10
+    default: 3
     description: "How many minutes a Welcome Home, See You Later, or Newcomer screen stays active."
   - key: stale_snapshot_minutes
     label: Stale Snapshot Timeout (minutes)
     type: number
     default: 10
-    description: "If the host snapshot is older than this, the plugin goes dormant cleanly with zero errors."
+    description: "If the host LAN snapshot is older than this, LAN discovery goes dormant cleanly."

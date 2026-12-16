@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-16T15:30:25+00:00",
+  "updated_at": "2026-12-16T22:04:02+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -26,15 +26,15 @@
     {
       "id": "lan_radar",
       "name": "Home LAN Radar",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "min_core_version": "2.0.0",
-      "description": "Privacy-first home network presence tracker. Reads a read-only LAN snapshot written by an unprivileged zero-capability host probe to detect newcomers, greet tracked friends when they arrive home, and say see you later when they leave. Stays completely dormant if the host probe is not configured.",
+      "description": "Hybrid home presence & LAN newcomer tracker. Uses a zero-capability host probe to spot unknown Wi-Fi newcomers immediately, plus a token-protected Location/GPS webhook (iOS Shortcuts / Apple Home / Home Assistant) for rock-solid Welcome Home and See You Later greetings without iPhone Wi-Fi sleep false alarms.",
       "priority": 94,
       "author": "lomosapience",
-      "changelog": "Migrate Home Radar UI and actions onto ByteSloth's generic declarative ui_panel and /api/plugins/{id}/action bridge (zero plugin-specific core code).",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.1.0.zip",
-      "sha256": "dff1b4d9f9efa036c5b7a7e9a1737bf7d4d8db01de412cdd0647c41cdff374f0",
-      "size_bytes": 36978,
+      "changelog": "Hybrid v1.2.0: added token-protected Location/GPS presence webhook (`action/presence`) for flap-free iPhone Welcome Home / See You Later greetings, upgraded host probe to `ip -4 neigh show` REACHABLE-only filtering, fixed snapshot timestamp deduplication, and lowered ttl_seconds to 15s so short banners display reliably.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.2.0.zip",
+      "sha256": "f182dbf4200553373e109dd81f39378b63cf2d0ff2334deb4851322ffbd66e05",
+      "size_bytes": 39149,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/lan_radar/sprites/radar_scan/frame_0.png",
       "sprites": [
         "radar_scan",
