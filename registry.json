@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-16T22:12:00+00:00",
+  "updated_at": "2026-12-16T22:41:21+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -26,15 +26,15 @@
     {
       "id": "lan_radar",
       "name": "Home LAN Radar",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "min_core_version": "2.0.0",
       "description": "Privacy-first home network presence tracker. Reads a read-only LAN snapshot written by an unprivileged zero-capability host probe to detect newcomers, greet tracked friends when they arrive home, and say see you later when they leave. Stays completely dormant if the host probe is not configured.",
       "priority": 94,
       "author": "lomosapience",
-      "changelog": "Removed the location presence webhook endpoint (`action/presence`) while keeping the `ip -4 neigh show` REACHABLE-only probe fix, snapshot timestamp deduplication, and 15s TTL for reliable newcomer alerts.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.2.1.zip",
-      "sha256": "572b9d734840ce497b25895e6f6601c32da653069df3c78d44204aa389e57789",
-      "size_bytes": 37447,
+      "changelog": "Added one-click 'Skip Nmap' / 'Allow Nmap' device exclusion toggles synced to data/guard_control/policy.json so sensitive LAN devices can be excluded before running Perimeter Defender scans.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.2.2.zip",
+      "sha256": "91cf16eb8169e8f4f0f7d1570f9fa4b833af0097004af007859c970092deabcb",
+      "size_bytes": 38050,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/lan_radar/sprites/radar_scan/frame_0.png",
       "sprites": [
         "radar_scan",
@@ -61,6 +61,26 @@
         "hanukkah_dreidel",
         "passover_matzah",
         "shabbat_kiddush"
+      ]
+    },
+    {
+      "id": "perimeter_defender",
+      "name": "Home Perimeter Defender",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Daily defensive LAN security auditor powered by an unprivileged, zero-capability host nmap probe. Flags risky open ports, expired TLS certificates, UPnP/SMB exposures, and newly opened ports while keeping Docker strictly isolated. Includes an Admin Dashboard Kill Switch and device exclusions via Home Radar.",
+      "priority": 90,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release with unprivileged nmap (-sT -sV + passive NSE) daily audit probe, Admin Dashboard Kill Switch (safe-by-default paused), Home Radar device exclusions, security scoring (Grade A-F), allowlist management, and 4 animated 1-bit sprites.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/perimeter_defender-1.0.0.zip",
+      "sha256": "c993babdf9b45e1381d3d269fcd1156e50fbd2200e9348085cb3c7685bc545d4",
+      "size_bytes": 43088,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/perimeter_defender/sprites/perimeter_ok/frame_0.png",
+      "sprites": [
+        "perimeter_ok",
+        "risk_warning",
+        "critical_alert",
+        "shield_patched"
       ]
     },
     {

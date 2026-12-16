@@ -1,6 +1,6 @@
 id: lan_radar
 name: Home LAN Radar
-version: "1.2.1"
+version: "1.2.2"
 min_core_version: "2.0.0"
 description: >-
   Privacy-first home network presence tracker. Reads a read-only LAN snapshot
@@ -16,9 +16,9 @@ setup_guide: |
   2. Open the **Home Radar** tab, click **Refresh**, and move chosen devices to **Tracked Friends**.
   3. To disable anytime: `sudo bash ~/bytesloth/plugins/lan_radar/scripts/uninstall_host_probe.sh`
 changelog: >-
-  Removed the location presence webhook endpoint (`action/presence`) while keeping
-  the `ip -4 neigh show` REACHABLE-only probe fix, snapshot timestamp deduplication,
-  and 15s TTL for reliable newcomer alerts.
+  Added one-click 'Skip Nmap' / 'Allow Nmap' device exclusion toggles synced to
+  data/guard_control/policy.json so sensitive LAN devices can be excluded before
+  running Perimeter Defender scans.
 enabled: true
 priority: 94
 ttl_seconds: 15

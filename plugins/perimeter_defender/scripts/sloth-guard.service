@@ -1,0 +1,32 @@
+[Unit]
+Description=ByteSloth Unprivileged Daily Home Perimeter Security Audit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sloth-guard
+Group=sloth-guard
+ExecStart=/usr/bin/python3 /usr/local/lib/bytesloth-guard/sloth_perimeter_audit.py --output /var/lib/bytesloth-guard/report.json --policy /var/lib/bytesloth-guard/control/policy.json --radar-snapshot /var/lib/bytesloth-guard/radar/snapshot.json
+# Strict least-privilege sandboxing:
+# - Zero Linux capabilities, zero root, zero home directory visibility (ProtectHome=tmpfs).
+# - Write access ONLY to /var/lib/bytesloth-guard.
+# - Read-only access ONLY to the single guard_control policy folder and optional lan_radar snapshot.
+# - MemoryDenyWriteExecute is omitted so nmap's embedded Lua NSE runtime runs cleanly on ARM64.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+ReadWritePaths=/var/lib/bytesloth-guard
+BindReadOnlyPaths=-__BYTESLOTH_CONTROL_DIR__:/var/lib/bytesloth-guard/control
+BindReadOnlyPaths=-/var/lib/bytesloth-radar:/var/lib/bytesloth-guard/radar
+Nice=10
+TimeoutStartSec=420
