@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-15T22:17:29+00:00",
+  "updated_at": "2026-12-16T15:30:25+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -150,21 +150,45 @@
     {
       "id": "swedish_fika",
       "name": "Swedish Fika & Nordic Winter",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "min_core_version": "2.0.0",
-      "description": "Triggers during Stockholm fika windows (10:00-10:30, 15:00-15:30) or gloomy sub-zero winter days.",
+      "description": "Triggers during Stockholm fika windows (10:00-10:30, 15:00-15:30) and rotates cozy Nordic winter moods (candles, gl\u00f6gg, snowy walks, semla/kanelbulle fika) while sharing screen time with everyday coding and hobby plugins.",
       "priority": 45,
       "author": "lomosapience",
-      "changelog": "Initial v1.0.0 release for ByteSloth v2.0+.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/swedish_fika-1.0.0.zip",
-      "sha256": "84e401b010cbf982dc6f680ce7dd23d98a4a1dc63532a1495ea6854ae460413f",
-      "size_bytes": 20800,
+      "changelog": "Added 4 new animated sprites (candle_hygge, glogg_mug, semla_feast, snow_walk), time-of-day mood rotation, fika_buns_today ambient counter, and configurable winter_blues_percent (default 35%) so winter overcast no longer dominates all day.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/swedish_fika-1.1.0.zip",
+      "sha256": "7a38f29d5f485896795355c1ef06b19564ff91d3b67122407d6a7564c22fe48b",
+      "size_bytes": 41434,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/swedish_fika/sprites/fika_cozy/frame_0.png",
       "sprites": [
         "fika_cozy",
         "fika_eating",
+        "semla_feast",
         "winter_blues",
-        "low_battery"
+        "low_battery",
+        "candle_hygge",
+        "glogg_mug",
+        "snow_walk"
+      ]
+    },
+    {
+      "id": "daily_hobbies",
+      "name": "Sloth Fitness & Fun",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Breaks up daily monotony with post-fika dumbbell workouts (burning off 4 kanelbullar!), slow-motion sloth yoga stretches, evening/weekend console gaming, and acoustic guitar jams.",
+      "priority": 30,
+      "author": "lomosapience",
+      "changelog": "Initial release: 4 animated 1-bit hobby sprites (workout_gym, yoga_stretch, console_gaming, guitar_jam) with time-of-day rotation and configurable hobby frequency.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/daily_hobbies-1.0.0.zip",
+      "sha256": "7a0ac7079d557af14d93e76f94d55696f7637cd78828147ebfb3583d293b9bb7",
+      "size_bytes": 21101,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/daily_hobbies/sprites/workout_gym/frame_0.png",
+      "sprites": [
+        "workout_gym",
+        "yoga_stretch",
+        "console_gaming",
+        "guitar_jam"
       ]
     }
   ]

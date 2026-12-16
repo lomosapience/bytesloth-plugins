@@ -1,46 +1,76 @@
 id: swedish_fika
 name: Swedish Fika & Nordic Winter
-version: 1.0.0
-min_core_version: 2.0.0
-description: Triggers during Stockholm fika windows (10:00-10:30, 15:00-15:30) or gloomy sub-zero winter
-  days.
-changelog: Initial v1.0.0 release for ByteSloth v2.0+.
+version: "1.1.0"
+min_core_version: "2.0.0"
+description: >-
+  Triggers during Stockholm fika windows (10:00-10:30, 15:00-15:30) and rotates
+  cozy Nordic winter moods (candles, glögg, snowy walks, semla/kanelbulle fika)
+  while sharing screen time with everyday coding and hobby plugins.
+changelog: >-
+  Added 4 new animated sprites (candle_hygge, glogg_mug, semla_feast, snow_walk),
+  time-of-day mood rotation, fika_buns_today ambient counter, and configurable
+  winter_blues_percent (default 35%) so winter overcast no longer dominates all day.
 enabled: true
 priority: 45
 ttl_seconds: 300
-persona_hint: 'Witty Stockholm tech worker cyber-sloth surviving Nordic winter darkness on strong filter
-  coffee and warm kanelbullar (cinnamon buns). Treats fika as a sacred, non-negotiable calendar block.
-
-  '
+persona_hint: >-
+  Witty Stockholm tech worker cyber-sloth surviving Nordic winter darkness on strong
+  bryggkaffe, warm kanelbullar, fluffy semlor, cozy candles (mys), and hot spiced glogg.
+  Treats fika as a sacred calendar block and rotates between cozy warmth, snowy curiosity,
+  and playful winter fatigue. Keep captions <= 70 plain ASCII chars, no emojis.
 sprites:
-  fika_cozy: Close-up cyber-sloth holding steaming coffee mug and cinnamon bun with coffee HUD on visor.
-  fika_eating: Close-up cyber-sloth blissfully biting a kanelbulle with crumbs and pixel heart HUD on
-    visor.
-  winter_blues: Close-up cyber-sloth shivering in thick knitted scarf under a dark snowy cloud.
-  low_battery: Close-up cyber-sloth slumped tiredly on desk with a blinking low-battery HUD on visor.
+  fika_cozy:
+    description: "Close-up cyber-sloth holding steaming coffee mug and cinnamon bun with coffee HUD on visor."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  fika_eating:
+    description: "Close-up cyber-sloth blissfully biting a kanelbulle with crumbs and pixel heart HUD on visor."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  semla_feast:
+    description: "Ecstatic hoodie sloth beaming wide-eyed while holding a fluffy Swedish semla cream bun with a dot of cream on his nose."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  winter_blues:
+    description: "Close-up cyber-sloth shivering in thick knitted scarf under a dark snowy cloud."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  low_battery:
+    description: "Close-up cyber-sloth slumped tiredly on desk with a blinking low-battery HUD on visor."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  candle_hygge:
+    description: "Cozy hoodie sloth smiling peacefully while holding a small lit Swedish winter candle with sparkles."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  glogg_mug:
+    description: "Snuggly hoodie sloth wrapped in a thick scarf sipping steaming spiced glogg with a tiny spoon."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  snow_walk:
+    description: "Bundled-up hoodie sloth in a pom-pom beanie and scarf gazing cheerfully up at falling snowflakes."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
 settings:
-- key: morning_fika_window
-  label: Morning Fika Window (HH:MM-HH:MM)
-  type: string
-  default: 10:00-10:30
-  description: Local Stockholm time window for morning fika break.
-- key: afternoon_fika_window
-  label: Afternoon Fika Window (HH:MM-HH:MM)
-  type: string
-  default: 15:00-15:30
-  description: Local Stockholm time window for afternoon fika break.
-- key: enable_winter_blues
-  label: Trigger on Sub-Zero / Gloomy Winter Weather
-  type: boolean
-  default: true
-  description: Activates cozy Nordic winter mode when Stockholm drops below 0C or turns overcast in winter.
-- key: latitude
-  label: Latitude
-  type: number
-  default: 59.3293
-  description: Latitude for checking sub-zero / overcast conditions.
-- key: longitude
-  label: Longitude
-  type: number
-  default: 18.0686
-  description: Longitude for checking sub-zero / overcast conditions.
+  - key: morning_fika_window
+    label: Morning Fika Window (HH:MM-HH:MM)
+    type: string
+    default: "10:00-10:30"
+    description: "Local Stockholm time window for morning fika break."
+  - key: afternoon_fika_window
+    label: Afternoon Fika Window (HH:MM-HH:MM)
+    type: string
+    default: "15:00-15:30"
+    description: "Local Stockholm time window for afternoon fika break."
+  - key: enable_winter_blues
+    label: Enable Nordic Winter Moods
+    type: boolean
+    default: true
+    description: "Periodically activates cozy Nordic winter moods on sub-zero or overcast winter days."
+  - key: winter_blues_percent
+    label: Winter Mood Frequency (%)
+    type: number
+    default: 35
+    description: "Percentage (0-100) of non-fika winter slots taken by Nordic winter moods; the rest yield to hobbies and core_hoodie."
+  - key: latitude
+    label: Latitude
+    type: number
+    default: 59.3293
+    description: "Latitude for checking sub-zero / overcast conditions."
+  - key: longitude
+    label: Longitude
+    type: number
+    default: 18.0686
+    description: "Longitude for checking sub-zero / overcast conditions."

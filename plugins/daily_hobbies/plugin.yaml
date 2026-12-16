@@ -1,0 +1,53 @@
+id: daily_hobbies
+name: Sloth Fitness & Fun
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: >-
+  Breaks up daily monotony with post-fika dumbbell workouts (burning off 4 kanelbullar!),
+  slow-motion sloth yoga stretches, evening/weekend console gaming, and acoustic guitar jams.
+changelog: >-
+  Initial release: 4 animated 1-bit hobby sprites (workout_gym, yoga_stretch, console_gaming,
+  guitar_jam) with time-of-day rotation and configurable hobby frequency.
+enabled: true
+priority: 30
+ttl_seconds: 300
+persona_hint: >-
+  Playful, self-aware cyber-sloth keeping life balanced so nobody gets bored doing the
+  same thing all day. Lifts tiny dumbbells in ultra-slow motion after eating too many
+  kanelbullar, stretches dramatically during desk yoga, gets hilariously competitive on
+  console games in the evening, and strums chill acoustic tunes. Keep captions <= 70
+  plain ASCII chars, no emojis.
+sprites:
+  workout_gym:
+    description: "Determined hoodie sloth in striped athletic sweatband lifting two black dumbbells with a sweat drop."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  yoga_stretch:
+    description: "Zen hoodie sloth in headband with peaceful smiling eyes stretching both arms up overhead."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  console_gaming:
+    description: "Excited grinning hoodie sloth leaning forward intently gripping a classic video game controller."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  guitar_jam:
+    description: "Joyful hoodie sloth with closed eyes strumming a small acoustic guitar with floating music notes."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+settings:
+  - key: hobby_percent
+    label: Hobby Activity Frequency (%)
+    type: number
+    default: 55
+    description: "Percentage (0-100) of regular idle slots spent on fitness, gaming, or music instead of everyday coding."
+  - key: enable_fitness
+    label: Enable Workouts & Yoga
+    type: boolean
+    default: true
+    description: "Show post-fika dumbbell workouts and midday stretching breaks."
+  - key: enable_gaming
+    label: Enable Console Gaming
+    type: boolean
+    default: true
+    description: "Show evening and weekend console gaming sessions."
+  - key: enable_music
+    label: Enable Guitar Jams
+    type: boolean
+    default: true
+    description: "Show chill acoustic guitar jamming breaks."
