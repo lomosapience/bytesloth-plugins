@@ -7,7 +7,6 @@ If the snapshot file is absent or stale, this plugin stays completely dormant (`
 
 from __future__ import annotations
 
-import hmac
 import ipaddress
 import json
 import logging
@@ -149,12 +148,11 @@ class Plugin(BasePlugin):
     def _load_state(self, settings: dict[str, Any] | None = None) -> dict[str, Any]:
         path = self._state_file(settings)
         default_state: dict[str, Any] = {
-            "version": 2,
+            "version": 1,
             "baseline_seeded": False,
             "last_ingested_scanned_at": "",
             "known_macs": [],
             "friends": {},  # mac -> {mac, name, device_label, added_at}
-            "location_friends": {},  # friend_key -> {name, status, changed_at, last_seen, source}
             "devices": {},  # mac -> {mac, ip, hostname, vendor, is_self, first_seen, last_seen}
             "pending_newcomers": [],  # list of macs alerted as newcomers until classified
             "friend_presence": {},  # friend_key -> {name, status, last_seen, changed_at}
@@ -264,7 +262,6 @@ class Plugin(BasePlugin):
 
         now_iso = now_utc.isoformat()
         alert_newcomers = bool(settings.get("alert_newcomers", True))
-        use_arp_friends = bool(settings.get("use_arp_for_friends", False))
         away_grace_min = max(1.0, float(settings.get("away_grace_minutes", 12)))
         event_display_min = max(1.0, float(settings.get("event_display_minutes", 3)))
 
@@ -278,7 +275,6 @@ class Plugin(BasePlugin):
         devices_map: dict[str, dict[str, Any]] = state.setdefault("devices", {})
         known_set: set[str] = set(state.get("known_macs") or [])
         friends_map: dict[str, dict[str, Any]] = state.setdefault("friends", {})
-        location_friends: dict[str, dict[str, Any]] = state.setdefault("location_friends", {})
         pending_newcomers: set[str] = set(state.get("pending_newcomers") or [])
 
         current_macs: set[str] = set()
@@ -316,8 +312,7 @@ class Plugin(BasePlugin):
             state["pending_newcomers"] = sorted(pending_newcomers)
             return True
 
-        # Group MAC-tracked friends by case-insensitive name (only drives greet/bye when use_arp_for_friends=True
-        # and person is not already managed by GPS location_friends)
+        # Group tracked friends by case-insensitive name so multi-device people are greeted once
         friend_groups: dict[str, list[dict[str, Any]]] = {}
         for mac, entry in friends_map.items():
             fname = str(entry.get("name") or "").strip()
@@ -329,69 +324,64 @@ class Plugin(BasePlugin):
         presence: dict[str, dict[str, Any]] = state.setdefault("friend_presence", {})
         new_event: dict[str, Any] | None = None
 
-        if use_arp_friends:
-            for key, entries in sorted(friend_groups.items()):
-                if key in location_friends:
-                    continue  # GPS location presence takes priority over ARP for this person
-                display_name = str(entries[0]["name"]).strip()
-                macs = [e["mac"] for e in entries]
-                any_online_now = any(m in current_macs for m in macs)
+        for key, entries in sorted(friend_groups.items()):
+            display_name = str(entries[0]["name"]).strip()
+            macs = [e["mac"] for e in entries]
+            any_online_now = any(m in current_macs for m in macs)
 
-                latest_dt: datetime | None = None
-                for m in macs:
-                    d_info = devices_map.get(m)
-                    dt = _parse_iso(d_info.get("last_seen")) if d_info else None
-                    if dt is not None and (latest_dt is None or dt > latest_dt):
-                        latest_dt = dt
+            latest_dt: datetime | None = None
+            for m in macs:
+                d_info = devices_map.get(m)
+                dt = _parse_iso(d_info.get("last_seen")) if d_info else None
+                if dt is not None and (latest_dt is None or dt > latest_dt):
+                    latest_dt = dt
 
-                prev_entry = presence.get(key)
-                if prev_entry is None:
-                    status = "home" if any_online_now else "away"
-                    presence[key] = {
-                        "name": display_name,
-                        "status": status,
-                        "last_seen": latest_dt.isoformat() if latest_dt else None,
-                        "changed_at": now_iso,
-                    }
-                    continue
+            prev_entry = presence.get(key)
+            if prev_entry is None:
+                status = "home" if any_online_now else "away"
+                presence[key] = {
+                    "name": display_name,
+                    "status": status,
+                    "last_seen": latest_dt.isoformat() if latest_dt else None,
+                    "changed_at": now_iso,
+                }
+                continue
 
-                prev_status = prev_entry.get("status", "away")
-                prev_entry["name"] = display_name
-                if latest_dt is not None:
-                    prev_entry["last_seen"] = latest_dt.isoformat()
+            prev_status = prev_entry.get("status", "away")
+            prev_entry["name"] = display_name
+            if latest_dt is not None:
+                prev_entry["last_seen"] = latest_dt.isoformat()
 
-                if any_online_now and prev_status == "away":
-                    prev_entry["status"] = "home"
+            if any_online_now and prev_status == "away":
+                prev_entry["status"] = "home"
+                prev_entry["changed_at"] = now_iso
+                expires = (now_utc + timedelta(minutes=event_display_min)).isoformat()
+                new_event = {
+                    "type": "friend_arrived",
+                    "label": display_name,
+                    "mac": next((m for m in macs if m in current_macs), macs[0]),
+                    "created_at": now_iso,
+                    "expires_at": expires,
+                    "acknowledged": False,
+                    "event_signature": f"radar:home:{_slug(display_name)}:{now_utc.strftime('%Y%m%d%H%M')}",
+                }
+            elif not any_online_now and prev_status == "home":
+                mins_since_seen = (
+                    (now_utc - latest_dt).total_seconds() / 60.0 if latest_dt else away_grace_min + 1.0
+                )
+                if mins_since_seen >= away_grace_min:
+                    prev_entry["status"] = "away"
                     prev_entry["changed_at"] = now_iso
                     expires = (now_utc + timedelta(minutes=event_display_min)).isoformat()
                     new_event = {
-                        "type": "friend_arrived",
+                        "type": "friend_left",
                         "label": display_name,
-                        "mac": next((m for m in macs if m in current_macs), macs[0]),
-                        "source": "arp",
+                        "mac": macs[0],
                         "created_at": now_iso,
                         "expires_at": expires,
                         "acknowledged": False,
-                        "event_signature": f"radar:home:{_slug(display_name)}:{now_utc.strftime('%Y%m%d%H%M')}",
+                        "event_signature": f"radar:bye:{_slug(display_name)}:{now_utc.strftime('%Y%m%d%H%M')}",
                     }
-                elif not any_online_now and prev_status == "home":
-                    mins_since_seen = (
-                        (now_utc - latest_dt).total_seconds() / 60.0 if latest_dt else away_grace_min + 1.0
-                    )
-                    if mins_since_seen >= away_grace_min:
-                        prev_entry["status"] = "away"
-                        prev_entry["changed_at"] = now_iso
-                        expires = (now_utc + timedelta(minutes=event_display_min)).isoformat()
-                        new_event = {
-                            "type": "friend_left",
-                            "label": display_name,
-                            "mac": macs[0],
-                            "source": "arp",
-                            "created_at": now_iso,
-                            "expires_at": expires,
-                            "acknowledged": False,
-                            "event_signature": f"radar:bye:{_slug(display_name)}:{now_utc.strftime('%Y%m%d%H%M')}",
-                        }
 
         # Newcomer alert (if no friend event fired on this exact scan)
         if newcomers_this_scan and alert_newcomers and new_event is None:
@@ -432,12 +422,11 @@ class Plugin(BasePlugin):
         sig = str(event.get("event_signature") or "")
 
         if ev_type == "friend_arrived":
-            via = "location geofence" if event.get("source") == "location" else "home Wi-Fi"
             return PluginContext(
                 badge="WELCOME",
-                summary=f"Friend {label} just arrived home ({via})!",
+                summary=f"Friend {label} just arrived home on the Wi-Fi!",
                 details=(
-                    f"Home Radar detected {label} arriving home via {via}. "
+                    f"Home LAN Radar detected {label}'s tracked device reconnecting to the home network. "
                     f"Greet {label} warmly by name with cozy ByteSloth wit."
                 ),
                 preferred_emotion="welcome_home",
@@ -446,18 +435,17 @@ class Plugin(BasePlugin):
                 live_poll_seconds=15,
                 fallback_captions=[
                     f"Welcome home, {label}! Coffee pot is warming up.",
-                    f"{label} is back home! Hide the snacks.",
+                    f"{label} is back on Wi-Fi! Hide the snacks.",
                     f"Hey {label}, glad you made it back to base!",
                 ],
             )
 
         if ev_type == "friend_left":
-            via = "location geofence" if event.get("source") == "location" else "home Wi-Fi"
             return PluginContext(
                 badge="BYE",
-                summary=f"Friend {label} just left home ({via}).",
+                summary=f"Friend {label} just left home.",
                 details=(
-                    f"Home Radar confirmed {label} left home via {via}. "
+                    f"Home LAN Radar confirmed {label}'s tracked devices left the home Wi-Fi. "
                     f"Say a friendly see-you-later to {label} by name."
                 ),
                 preferred_emotion="see_you_later",
@@ -465,8 +453,8 @@ class Plugin(BasePlugin):
                 event_signature=sig,
                 live_poll_seconds=15,
                 fallback_captions=[
-                    f"See you later, {label}! I will guard the desk.",
-                    f"Safe travels, {label}! Keeping the coffee warm.",
+                    f"See you later, {label}! I will guard the router.",
+                    f"Safe travels, {label}! Keeping your Wi-Fi warm.",
                     f"Bye {label}! Do not forget snacks on the way back.",
                 ],
             )
@@ -504,13 +492,15 @@ class Plugin(BasePlugin):
         snapshot_path = str(settings.get("snapshot_path") or "/app/radar/snapshot.json")
         stale_min = float(settings.get("stale_snapshot_minutes", 10))
 
-        state = self._load_state(settings)
         status, snapshot, _ = self._read_snapshot(snapshot_path, now_utc, stale_min)
-        if status == "active" and snapshot is not None:
-            if self._ingest_snapshot(state, snapshot, now_utc, settings):
-                self._save_state(state, settings)
+        if status != "active" or snapshot is None:
+            # Dormant cleanly when host scanner is not set up or stale
+            return None
 
-        # Always check active_event even if LAN snapshot is not configured so GPS webhooks work standalone!
+        state = self._load_state(settings)
+        if self._ingest_snapshot(state, snapshot, now_utc, settings):
+            self._save_state(state, settings)
+
         return self._build_event_context(state.get("active_event") or {}, now_utc)
 
     # ---- Admin Dashboard Helper API (called by ByteSlothService) ----
@@ -532,7 +522,6 @@ class Plugin(BasePlugin):
 
         known_set = set(state.get("known_macs") or [])
         friends_map: dict[str, dict[str, Any]] = state.get("friends") or {}
-        location_friends: dict[str, dict[str, Any]] = state.get("location_friends") or {}
         pending_newcomers = set(state.get("pending_newcomers") or [])
         devices_map: dict[str, dict[str, Any]] = state.get("devices") or {}
         presence_map: dict[str, dict[str, Any]] = state.get("friend_presence") or {}
@@ -578,21 +567,8 @@ class Plugin(BasePlugin):
             )
         )
 
-        # Build grouped Friends list (merging GPS location_friends + MAC-followed friends)
+        # Build grouped Friends list for the right-hand panel
         grouped: dict[str, dict[str, Any]] = {}
-        for key, loc in location_friends.items():
-            fname = str(loc.get("name") or "").strip()
-            if not fname:
-                continue
-            grouped[key] = {
-                "name": fname,
-                "status": loc.get("status", "away"),
-                "source": "location",
-                "changed_at": loc.get("changed_at"),
-                "last_seen": loc.get("last_seen"),
-                "devices": [],
-            }
-
         for mac, entry in friends_map.items():
             fname = str(entry.get("name") or "").strip()
             if not fname:
@@ -612,7 +588,6 @@ class Plugin(BasePlugin):
                 {
                     "name": fname,
                     "status": pres.get("status") or ("home" if is_online else "away"),
-                    "source": "arp",
                     "changed_at": pres.get("changed_at"),
                     "last_seen": pres.get("last_seen"),
                     "devices": [],
@@ -811,89 +786,6 @@ class Plugin(BasePlugin):
         self._save_state(state, settings)
         return self.get_dashboard_state(now_utc, settings or {})
 
-    def set_location_presence(
-        self,
-        person: str,
-        state_val: str,
-        *,
-        token: str = "",
-        require_token: bool = True,
-        now: datetime | None = None,
-        settings: dict[str, Any] | None = None,
-    ) -> tuple[str, dict[str, Any]]:
-        """Update a person's GPS/location Home/Away status (called by iOS Shortcuts / Apple Home / HA)."""
-        cfg = settings or {}
-        expected_token = str(cfg.get("webhook_token") or "").strip()
-        if require_token and expected_token:
-            if not hmac.compare_digest(str(token or "").strip(), expected_token):
-                raise ValueError("Invalid webhook token.")
-
-        clean_name = sanitize_caption(person, max_length=40)
-        if not clean_name or clean_name in {"Loading caffeine...", "Still compiling..."}:
-            raise ValueError("Please provide a valid ASCII person name.")
-
-        norm_state = str(state_val or "").strip().lower()
-        if norm_state in {"home", "arrive", "arrived", "in", "enter", "entered"}:
-            target = "home"
-        elif norm_state in {"away", "leave", "left", "out", "exit", "exited"}:
-            target = "away"
-        else:
-            raise ValueError(f"Invalid presence state {state_val!r}; expected 'home' or 'away'.")
-
-        now_utc = _to_utc(now)
-        now_iso = now_utc.isoformat()
-        event_display_min = max(1.0, float(cfg.get("event_display_minutes", 3)))
-
-        state = self._load_state(cfg)
-        loc_map: dict[str, dict[str, Any]] = state.setdefault("location_friends", {})
-        key = clean_name.lower()
-        prev = loc_map.get(key)
-        prev_status = prev.get("status") if prev else None
-
-        loc_map[key] = {
-            "name": clean_name,
-            "status": target,
-            "changed_at": now_iso if prev_status != target else (prev.get("changed_at") or now_iso),
-            "last_seen": now_iso,
-            "source": "location",
-        }
-
-        if prev_status != target:
-            expires = (now_utc + timedelta(minutes=event_display_min)).isoformat()
-            ev_type = "friend_arrived" if target == "home" else "friend_left"
-            state["active_event"] = {
-                "type": ev_type,
-                "label": clean_name,
-                "source": "location",
-                "created_at": now_iso,
-                "expires_at": expires,
-                "acknowledged": False,
-                "event_signature": f"radar:loc:{target}:{_slug(clean_name)}:{now_utc.strftime('%Y%m%d%H%M%S')}",
-            }
-            msg = (
-                f"Welcome home triggered for {clean_name}!"
-                if target == "home"
-                else f"See you later triggered for {clean_name}!"
-            )
-        else:
-            msg = f"{clean_name} is already marked {target}."
-
-        self._save_state(state, cfg)
-        return msg, self.get_dashboard_state(now_utc, cfg)
-
-    def remove_location_friend(
-        self,
-        person: str,
-        now: datetime | None = None,
-        settings: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        now_utc = _to_utc(now)
-        state = self._load_state(settings)
-        loc_map: dict[str, dict[str, Any]] = state.setdefault("location_friends", {})
-        loc_map.pop(str(person or "").strip().lower(), None)
-        self._save_state(state, settings)
-        return self.get_dashboard_state(now_utc, settings or {})
-
     # ---- Generic ByteSloth Declarative UI & Action Bridge ----
 
     @staticmethod
@@ -1050,59 +942,24 @@ class Plugin(BasePlugin):
                         ],
                     }
                 )
-            is_gps = f.get("source") == "location"
-            source_tag = (
-                {"text": "GPS", "tone": "ok"} if is_gps else {"text": "MAC", "tone": "muted"}
-            )
-            quick_actions = [
-                {
-                    "name": "set_person_state",
-                    "label": "Set Away" if is_home else "Set Home",
-                    "style": "secondary",
-                    "payload": {"person": f["name"], "state": "away" if is_home else "home"},
-                }
-            ]
-            if is_gps and not f["devices"]:
-                quick_actions.append(
-                    {
-                        "name": "remove_person",
-                        "label": "Remove",
-                        "style": "ghost",
-                        "payload": {"person": f["name"]},
-                    }
-                )
             right_items.append(
                 {
                     "id": f["name"].lower(),
                     "title": f["name"],
                     "online": is_home,
                     "highlight": "" if is_home else "muted",
-                    "time_label": (
-                        "GPS webhook"
-                        if (is_gps and not f["devices"])
-                        else f"{len(f['devices'])} device(s)"
-                    ),
-                    "tags": [
-                        {"text": "HOME" if is_home else "AWAY", "tone": "ok" if is_home else "muted"},
-                        source_tag,
-                    ],
-                    "actions": quick_actions,
+                    "time_label": f"{len(f['devices'])} device(s)",
+                    "tags": [{"text": "HOME" if is_home else "AWAY", "tone": "ok" if is_home else "muted"}],
                     "sub_items": sub_items,
                 }
             )
 
-        mode_label = (
-            "Hybrid (GPS + ARP Friends)"
-            if settings.get("use_arp_for_friends", False)
-            else "Hybrid (LAN Newcomers + GPS Greet/Bye)"
-        )
         return {
             "badge": badge,
             "status_text": status_text,
             "status_tone": status_tone,
-            "show_setup_guide": status != "active" and not raw["friends"],
+            "show_setup_guide": status != "active",
             "meta": [
-                {"label": "Mode", "value": mode_label},
                 {"label": "Snapshot", "value": raw["snapshot_path"], "code": True},
                 {"label": "Subnet", "value": raw["subnet"] or "--"},
                 {"label": "Online", "value": f"{counts['online']} / {counts['total']}"},
@@ -1118,7 +975,7 @@ class Plugin(BasePlugin):
             ),
             "left_items": left_items,
             "right_count": f"{counts['friends_home']} / {counts['friends_total']} home",
-            "right_empty": "No friends tracked yet. Send a Location webhook from iOS Shortcuts / Apple Home, or follow a device on the left.",
+            "right_empty": "No friends followed yet. Pick a device on the left and click Follow as Friend ->.",
             "right_items": right_items,
         }
 
@@ -1129,25 +986,8 @@ class Plugin(BasePlugin):
         now: datetime,
         settings: dict[str, Any],
     ) -> dict[str, Any]:
-        """Dispatch declarative UI & Location webhook actions."""
-        if action == "presence":
-            person = str(payload.get("person") or payload.get("name") or "").strip()
-            state_val = str(payload.get("state") or payload.get("status") or "").strip()
-            token = str(payload.get("token") or "")
-            msg, _ = self.set_location_presence(
-                person, state_val, token=token, require_token=True, now=now, settings=settings
-            )
-        elif action == "set_person_state":
-            person = str(payload.get("person") or "").strip()
-            state_val = str(payload.get("state") or "").strip()
-            msg, _ = self.set_location_presence(
-                person, state_val, require_token=False, now=now, settings=settings
-            )
-        elif action == "remove_person":
-            person = str(payload.get("person") or "").strip()
-            self.remove_location_friend(person, now=now, settings=settings)
-            msg = f"Removed {person} from GPS presence"
-        elif action == "follow":
+        """Dispatch declarative UI actions (`follow`, `unfollow`, `mark_known`, `dismiss`)."""
+        if action == "follow":
             mac = str(payload.get("mac") or "")
             friend_name = str(payload.get("friend_name") or "").strip()
             device_label = str(payload.get("device_label") or "")
