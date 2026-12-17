@@ -1,6 +1,6 @@
 id: perimeter_defender
 name: Home Perimeter Defender
-version: "1.0.0"
+version: "1.1.0"
 min_core_version: "2.0.0"
 description: >-
   Daily defensive LAN security auditor powered by an unprivileged, zero-capability
@@ -24,20 +24,19 @@ setup_guide: |
   ```
   5. To disable anytime: click **Kill Switch: Pause Scans** above, or uninstall with `sudo bash ~/bytesloth/plugins/perimeter_defender/scripts/uninstall_host_probe.sh`.
 changelog: >-
-  Initial v1.0.0 release with unprivileged nmap (-sT -sV + passive NSE) daily audit probe,
-  Admin Dashboard Kill Switch (safe-by-default paused), Home Radar device exclusions,
-  security scoring (Grade A-F), allowlist management, and 4 animated 1-bit sprites.
+  Migrated Home Perimeter Defender to its own embedded custom HTML/CSS/JS page
+  (ui/index.html) aligned with ByteSloth's unified SL Transit design system, featuring
+  a crisp Kill Switch bar, severity-coded finding cards, symmetric action buttons, and
+  zero-rebuild UI updates.
 enabled: true
 priority: 90
 ttl_seconds: 120
 ui_panel:
-  type: two_column_tracker
+  type: custom_page
   tab_label: Perimeter Guard
+  entry: ui/index.html
+  height: 760
   subtitle: "daily nmap audit · read-only drop-box · kill switch"
-  left_title: Active Security Findings
-  left_description: "Actionable risks detected on your local RFC1918 network. Review remediation tips or move trusted services to Allowlisted on the right."
-  right_title: Allowlisted & Excluded
-  right_description: "Accepted findings excluded from your score plus devices excluded from nmap probes via Home Radar."
 persona_hint: >-
   You are ByteSloth standing guard over the home network like a cozy yet sharp
   cybersecurity watchman. Report high-risk exposures calmly and clearly without panic,

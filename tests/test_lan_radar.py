@@ -136,11 +136,13 @@ def test_baseline_newcomer_friend_arrival_departure_and_multidevice(tmp_path: Pa
     assert ctx_home.info_line == "HOME: Sergei"
     assert ctx_home.event_signature.startswith("radar:home:sergei:")
 
-    # Verify generic declarative UI & Action bridge (`get_ui_state` + `handle_action`)
+    # Verify embedded custom_page UI & Action bridge (`get_ui_state` + `handle_action`)
     assert plugin.manifest.ui_panel is not None
-    assert plugin.manifest.ui_panel.type == "two_column_tracker"
+    assert plugin.manifest.ui_panel.type == "custom_page"
+    assert (PLUGIN_DIR / "ui" / "index.html").is_file()
     ui = plugin.get_ui_state(t5, cfg)
     assert ui["status_tone"] == "ok"
+    assert "custom_data" in ui
     assert ui["show_setup_guide"] is False
     assert ui["banner"] is not None
     assert "Welcome Home, Sergei" in ui["banner"]["text"]

@@ -1,6 +1,6 @@
 id: lan_radar
 name: Home LAN Radar
-version: "1.2.2"
+version: "1.3.0"
 min_core_version: "2.0.0"
 description: >-
   Privacy-first home network presence tracker. Reads a read-only LAN snapshot
@@ -16,20 +16,18 @@ setup_guide: |
   2. Open the **Home Radar** tab, click **Refresh**, and move chosen devices to **Tracked Friends**.
   3. To disable anytime: `sudo bash ~/bytesloth/plugins/lan_radar/scripts/uninstall_host_probe.sh`
 changelog: >-
-  Added one-click 'Skip Nmap' / 'Allow Nmap' device exclusion toggles synced to
-  data/guard_control/policy.json so sensitive LAN devices can be excluded before
-  running Perimeter Defender scans.
+  Migrated Home LAN Radar to its own embedded custom HTML/CSS/JS page (ui/index.html)
+  aligned with ByteSloth's unified SL Transit design system, adding symmetric action
+  buttons, inline friend renaming (no browser popups), and zero-rebuild UI updates.
 enabled: true
 priority: 94
 ttl_seconds: 15
 ui_panel:
-  type: two_column_tracker
+  type: custom_page
   tab_label: Home Radar
+  entry: ui/index.html
+  height: 760
   subtitle: "read-only host snapshot · zero container capabilities"
-  left_title: Currently on Network
-  left_description: "Move chosen devices (e.g. Sergei's iPhone) to Tracked Friends on the right to greet them on arrival and say see you later when they leave."
-  right_title: Tracked Friends
-  right_description: "Assign the same friend name to multiple devices (phone + laptop) to group them as one person."
 persona_hint: >-
   You are ByteSloth keeping an affectionate yet slightly nosy eye on the home Wi-Fi.
   Greet returning friends warmly with playful wit, give departing friends a cozy see-you-later,

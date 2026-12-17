@@ -764,6 +764,10 @@ class Plugin(BasePlugin):
             )
         )
 
+        allowlisted_list = [
+            {"id": fid, **entry} for fid, entry in sorted(allowlisted_map.items())
+        ]
+
         return {
             "badge": badge,
             "status_text": status_text,
@@ -790,6 +794,17 @@ class Plugin(BasePlugin):
                 "Home Radar or allowlist trusted findings from the left."
             ),
             "right_items": right_items,
+            "custom_data": {
+                "report_status": status,
+                "scan_enabled": scan_enabled,
+                "grade": grade if status == "active" else "--",
+                "score": score if status == "active" else None,
+                "high_count": high_n,
+                "medium_count": med_n,
+                "active_findings": active_findings,
+                "allowlisted": allowlisted_list,
+                "excluded": excluded_list,
+            },
         }
 
     def handle_action(

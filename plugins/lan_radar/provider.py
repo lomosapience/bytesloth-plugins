@@ -1049,6 +1049,17 @@ class Plugin(BasePlugin):
                 }
             )
 
+        custom_devices = []
+        for d in raw["devices"]:
+            custom_devices.append(
+                {
+                    **d,
+                    "is_nmap_excluded": d["mac"] in excluded_macs,
+                    "suggested_name": self._suggest_friend_name(d.get("hostname", "")),
+                    "time_label": self._format_ago(d["seconds_ago"]),
+                }
+            )
+
         return {
             "badge": badge,
             "status_text": status_text,
@@ -1073,6 +1084,14 @@ class Plugin(BasePlugin):
             "right_count": f"{counts['friends_home']} / {counts['friends_total']} home",
             "right_empty": "No friends followed yet. Pick a device on the left and click Follow as Friend ->.",
             "right_items": right_items,
+            "custom_data": {
+                "scanner_status": status,
+                "active_event": raw.get("active_event"),
+                "counts": counts,
+                "excluded_count": len(excluded_macs),
+                "devices": custom_devices,
+                "friends": raw["friends"],
+            },
         }
 
     def handle_action(

@@ -281,11 +281,15 @@ def test_lan_radar_exclusion_syncs_to_perimeter_defender_and_kill_switch(tmp_pat
     assert any(t["text"] == "SKIP NMAP" for t in macbook_card["tags"])
 
     # 2. Perimeter Guard UI shows KILL SWITCH ACTIVE + the excluded device from Home Radar
+    assert guard.manifest.ui_panel is not None
+    assert guard.manifest.ui_panel.type == "custom_page"
+    assert (GUARD_DIR / "ui" / "index.html").is_file()
     g_view = guard.get_ui_state(now, guard_cfg)
     assert g_view["badge"] == "OFF"
     assert "PAUSED" in g_view["banner"]["text"]
     assert g_view["banner"]["action"]["name"] == "set_kill_switch"
     assert any(item["id"] == "nmap_exclusions" for item in g_view["right_items"])
+    assert "custom_data" in g_view
 
     # 3. Flip Kill Switch ON from Perimeter Guard
     armed = guard.handle_action("set_kill_switch", {"enabled": True}, now, guard_cfg)
