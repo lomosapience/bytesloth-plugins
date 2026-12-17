@@ -1,4 +1,4 @@
-"""Unit tests for the `tarantino_fan` plugin (curated drops, anniversaries, RSS watch, anti-repeat)."""
+"""Unit tests for the `tarantino_fan` plugin (9-outfit sprites, curated drops, anniversaries, RSS watch)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,23 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
+from PIL import Image
 
 from app.core.plugin_base import PluginManifest
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent / "plugins" / "tarantino_fan"
+
+EXPECTED_OUTFITS = {
+    "idle_coffee",
+    "pulp_fiction",
+    "kill_bill",
+    "reservoir_dogs",
+    "hollywood_1969",
+    "inglourious",
+    "django",
+    "jackie_brown",
+    "director_qt",
+}
 
 
 def _load_plugin():
@@ -25,15 +38,46 @@ def _load_plugin():
     return mod, mod.Plugin(manifest=manifest, plugin_dir=PLUGIN_DIR)
 
 
+def test_nine_tarantino_sprites_and_pack_coverage() -> None:
+    mod, plugin = _load_plugin()
+    assert set(plugin.manifest.sprites.keys()) == EXPECTED_OUTFITS
+
+    # Every one of the 9 sprites has 4 true 1-bit 100x102 animation frames
+    for outfit in EXPECTED_OUTFITS:
+        for fi in range(4):
+            fp = PLUGIN_DIR / "sprites" / outfit / f"frame_{fi}.png"
+            assert fp.exists(), f"Missing {fp}"
+            with Image.open(fp) as im:
+                assert im.size == (100, 102)
+                assert im.mode == "1"
+
+    # All 9 outfits are actively used in curated_pack.json & preview scenarios
+    pack = plugin._pack()
+    used_emotions: set[str] = set()
+    for section in ("quotes", "trivia", "soundtracks", "anniversaries"):
+        for item in pack[section]:
+            used_emotions.add(mod.resolve_outfit_emotion(item.get("mood", "default"), None, EXPECTED_OUTFITS))
+    assert used_emotions == EXPECTED_OUTFITS
+
+    preview_emotions = {s.context.preferred_emotion for s in plugin.get_preview_scenarios()}
+    assert preview_emotions == EXPECTED_OUTFITS
+
+    # Default and legacy alias resolution
+    assert mod.resolve_outfit_emotion("default", None, EXPECTED_OUTFITS) == "idle_coffee"
+    assert mod.resolve_outfit_emotion("unknown_mood", None, EXPECTED_OUTFITS) == "idle_coffee"
+    assert mod.resolve_outfit_emotion("suit_shades", None, EXPECTED_OUTFITS) == "pulp_fiction"
+
+
 def test_curated_pack_anti_repeat_anniversaries_and_rss() -> None:
     mod, plugin = _load_plugin()
     pack = plugin._pack()
 
     # Every curated quote/trivia/soundtrack fits e-ink 70-char ASCII constraint
     for key in ("quotes", "trivia", "soundtracks"):
-        assert len(pack[key]) >= 8
+        assert len(pack[key]) >= 10
         for item in pack[key]:
             assert len(item["text"]) <= 70
+            assert item["text"].isascii()
 
     # Non-repeating rotation cycles quote -> trivia -> soundtrack -> quote
     seen: list[str] = []
@@ -46,16 +90,21 @@ def test_curated_pack_anti_repeat_anniversaries_and_rss() -> None:
     assert kinds == ["quote", "trivia", "soundtrack", "quote", "trivia", "soundtrack"]
     assert len(set(picked_ids)) == 6
 
-    # Verify birthday & Pulp Fiction release anniversaries
+    # Verify birthday (director_qt) & Pulp Fiction & Inglourious anniversaries
     bday = mod.find_anniversary_for_date(pack, datetime(2026, 3, 27, 12, 0))
     assert bday is not None
     assert bday["age"] == 63
+    assert bday["mood"] == "director_qt"
     assert "63" in bday["caption"]
 
     pulp = mod.find_anniversary_for_date(pack, datetime(2026, 10, 14, 12, 0))
     assert pulp is not None
     assert pulp["age"] == 32
     assert pulp["mood"] == "pulp_fiction"
+
+    basterds = mod.find_anniversary_for_date(pack, datetime(2026, 8, 21, 12, 0))
+    assert basterds is not None
+    assert basterds["mood"] == "inglourious"
 
     # Optional RSS parser filters strictly to Tarantino-anchored headlines
     now = datetime(2026, 12, 17, 20, 0, tzinfo=timezone.utc)
@@ -101,7 +150,7 @@ def test_tarantino_daily_drop_quiet_hours_anniversary_and_news_watch(tmp_path: P
     ctx = asyncio.run(plugin.fetch_context(t_drop, cfg))
     assert ctx is not None
     assert ctx.badge == "QT QUOTE"
-    assert ctx.preferred_emotion in {"suit_shades", "yellow_tracksuit", "black_tie", "sunglasses"}
+    assert ctx.preferred_emotion in EXPECTED_OUTFITS
     assert len(ctx.info_line) <= 22
 
     # 3. After 25m (event expired), same day -> stays quiet (max 1 daily drop/day!)
@@ -112,10 +161,10 @@ def test_tarantino_daily_drop_quiet_hours_anniversary_and_news_watch(tmp_path: P
     ctx_anniv = asyncio.run(plugin.fetch_context(t_pulp, cfg))
     assert ctx_anniv is not None
     assert ctx_anniv.badge == "PULP 1994"
-    assert ctx_anniv.preferred_emotion == "suit_shades"
+    assert ctx_anniv.preferred_emotion == "pulp_fiction"
     assert "33" in ctx_anniv.info_line
 
-    # 5. Optional news watch (when enabled) triggers once and deduplicates
+    # 5. Optional news watch (when enabled) triggers once with director_qt outfit
     async def fake_news(now_utc, settings):
         return [{"id": "qtnews:abc", "title": "Quentin Tarantino announces 10th film", "url": "https://example.com"}]
 
@@ -125,4 +174,4 @@ def test_tarantino_daily_drop_quiet_hours_anniversary_and_news_watch(tmp_path: P
     ctx_news = asyncio.run(plugin.fetch_context(t_news, cfg_news))
     assert ctx_news is not None
     assert ctx_news.badge == "QT NEWS"
-    assert ctx_news.preferred_emotion == "sunglasses"
+    assert ctx_news.preferred_emotion == "director_qt"

@@ -1,9 +1,23 @@
 # Tarantino Cinema Club (`tarantino_fan`)
 
-Low-noise, high-personality pop-culture plugin bringing subtle Quentin Tarantino cinema vibes to ByteSloth — zero network required by default.
+Low-noise, high-personality pop-culture plugin for ByteSloth featuring **9 animated 1-bit e-ink Tarantino sloth outfits**, daily zero-network curated drops (quotes, deep-cut trivia, iconic vinyl soundtracks), verified film anniversaries/birthdays, optional low-noise RSS news watch, and optional local LLM flavor lines.
 
-## Features
-- **Zero-Network Curated Pack (`data/curated_pack.json`):** Rotating daily drops (`daily_drop_time`, default `18:00`) cycling across iconic clean quotes, deep-cut film trivia, and legendary vinyl soundtrack picks with persistent non-repeating history (`tarantino_fan_state.json`).
-- **Birthdays & Classic Release Anniversaries:** Celebrates Quentin Tarantino's birthday (March 27) and classic release milestones (*Pulp Fiction*, *Reservoir Dogs*, *Kill Bill Vol. 1 & 2*, *Inglourious Basterds*, *Once Upon a Time in Hollywood*, and the Christmas triple release).
-- **4 Animated 1-Bit Cinema Outfits:** `suit_shades` (Pulp Fiction), `yellow_tracksuit` (Kill Bill), `black_tie` (Reservoir Dogs), and `sunglasses` (Hollywood 1969).
-- **Optional Low-Noise RSS News Watch & LLM Flavor:** Off by default (`enable_news_watch: false`, `enable_llm_flavor: false`) so the plugin stays ultra-light on Pi Zero 2 W unless you opt in.
+## 9 Animated 1-Bit Outfits (`100x102`, 4 frames each)
+
+| Mood Key | Sprite Folder | Outfit |
+| --- | --- | --- |
+| `default` | `idle_coffee` | Base / Idle sloth in hoodie holding diner coffee mug |
+| `pulp_fiction` | `pulp_fiction` | Vincent Vega: black suit, dark shades, glowing briefcase |
+| `kill_bill` | `kill_bill` | The Bride: striped tracksuit, headband, wooden sword |
+| `reservoir_dogs` | `reservoir_dogs` | Strutting in black suit, skinny tie, dark shades |
+| `hollywood_1969` | `hollywood_1969` | Cliff Booth: Hawaiian shirt, white tee, aviator shades |
+| `inglourious` | `inglourious` | Tweed coat, flat cap, mustache, clipboard |
+| `django` | `django` | Cowboy hat, shades, western jacket, lasso |
+| `jackie_brown` | `jackie_brown` | Flight attendant uniform, cap, handbag |
+| `director_qt` | `director_qt` | Red Apple cap, director jacket, ByteSloth clapperboard |
+
+## Behavior
+- **Zero-Network Daily Drops (`daily_drop_time: "18:00"`):** Cycles cleanly through quotes, deep-cut trivia, and vinyl soundtracks from `data/curated_pack.json` with persistent anti-repeat tracking in `./data/tarantino_fan_state.json`.
+- **Anniversaries & Birthday (`enable_anniversaries: true`):** Celebrates Quentin Tarantino's birthday (Mar 27) and classic film release dates.
+- **Optional News Watch (`enable_news_watch: false`):** Quiet by default; enable with custom RSS URLs for major verified film announcements.
+- **Optional LLM Flavor (`enable_llm_flavor: false`):** Uses ByteSloth's configured `ModelRouter` chain with offline fallback.

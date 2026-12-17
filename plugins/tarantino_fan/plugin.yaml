@@ -1,15 +1,17 @@
 id: tarantino_fan
 name: Tarantino Cinema Club
-version: "1.0.0"
+version: "1.1.0"
 min_core_version: "2.0.0"
 description: >-
   Low-noise, high-personality cinema plugin with daily curated Tarantino quotes,
   deep-cut trivia, iconic vinyl soundtrack picks, film release anniversaries,
-  optional RSS news watch, and 4 iconic animated 1-bit outfits.
+  optional RSS news watch, and 9 animated 1-bit Tarantino sloth outfits.
 changelog: >-
-  Initial v1.0.0 release with zero-network curated JSON pack (quotes, deep-cut trivia,
-  soundtrack picks, verified anniversaries & birthday), non-repeating persistent state,
-  optional RSS news watch & LLM flavor, and 4 animated 1-bit cinema-sloth sprites.
+  v1.1.0: Integrated the complete 9-outfit 3x3 Tarantino cyber-sloth sprite set
+  (idle_coffee, pulp_fiction, kill_bill, reservoir_dogs, hollywood_1969,
+  inglourious, django, jackie_brown, director_qt) with crisp 1-bit ink outlines,
+  4-frame animations, expanded curated pack covering all 9 films/moods, and
+  9 Admin Dashboard preview scenarios.
 enabled: true
 priority: 48
 ttl_seconds: 300
@@ -17,21 +19,37 @@ persona_hint: >-
   You are ByteSloth channeling cool, witty retro cinema-buff energy inspired by
   Quentin Tarantino's films (Pulp Fiction, Kill Bill, Reservoir Dogs, Jackie Brown,
   Inglourious Basterds, Django Unchained, Once Upon a Time in Hollywood).
-  ALWAYS use the exact sprite emotion specified in the details (suit_shades,
-  yellow_tracksuit, black_tie, or sunglasses). Keep captions crisp, playful, clean,
-  and <= 70 plain ASCII chars. Never invent fake film facts or release dates.
+  ALWAYS use the exact sprite emotion specified in the details (idle_coffee,
+  pulp_fiction, kill_bill, reservoir_dogs, hollywood_1969, inglourious, django,
+  jackie_brown, or director_qt). Keep captions crisp, playful, clean, and <= 70
+  plain ASCII chars. Never invent fake film facts or release dates.
 sprites:
-  suit_shades:
-    description: "Pulp Fiction sloth in a sharp black suit, skinny tie, and dark shades with a gleaming briefcase."
+  idle_coffee:
+    description: "Cozy cinema sloth in a hoodie sipping hot diner coffee between reels."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
-  yellow_tracksuit:
-    description: "Kill Bill sloth in a bold-striped martial-arts jumpsuit with a sleek katana over his shoulder."
+  pulp_fiction:
+    description: "Vincent Vega sloth in a black suit, dark shades, and glowing briefcase."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
-  black_tie:
-    description: "Reservoir Dogs sloth in a black suit and skinny tie tipping his shades with a diner coffee mug."
+  kill_bill:
+    description: "The Bride sloth in a striped martial-arts tracksuit, headband, and wooden sword."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
-  sunglasses:
-    description: "Hollywood 1969 sloth in retro aviators and open-collar jacket holding a film clapperboard."
+  reservoir_dogs:
+    description: "Strutting Reservoir Dogs sloth in a crisp black suit, skinny tie, and shades."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  hollywood_1969:
+    description: "Cliff Booth sloth in retro aviator shades, Hawaiian shirt, and white tee."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  inglourious:
+    description: "Inglourious Basterds sloth in a tweed coat, flat cap, mustache, and clipboard."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  django:
+    description: "Django Unchained sloth in a cowboy hat, shades, western jacket, and lasso."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  jackie_brown:
+    description: "Jackie Brown sloth in a sharp flight attendant uniform, cap, and handbag."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  director_qt:
+    description: "Director QT sloth in a Red Apple cap and jacket holding a ByteSloth clapperboard."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
 settings:
   - key: daily_drop_enabled

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "quotes": [
     {
       "id": "q_royale_cheese",
@@ -23,11 +23,11 @@
       "text": "I'm Winston Wolfe. I solve problems. Usually before coffee."
     },
     {
-      "id": "q_five_dollar_shake",
-      "film": "Pulp Fiction",
+      "id": "q_gourmet_coffee",
+      "film": "Cinema Lounge",
       "year": 1994,
-      "mood": "pulp_fiction",
-      "text": "Five dollars for a milkshake? Still cheaper than Stockholm fika."
+      "mood": "default",
+      "text": "Good coffee, slow reels, and zero filler. Classic diner energy."
     },
     {
       "id": "q_wiggle_big_toe",
@@ -61,15 +61,29 @@
       "id": "q_bingoo",
       "film": "Inglourious Basterds",
       "year": 2009,
-      "mood": "black_tie_classic",
+      "mood": "inglourious",
       "text": "That's a bingo! Wait... you just say 'bingo' when tests pass."
+    },
+    {
+      "id": "q_gorlami",
+      "film": "Inglourious Basterds",
+      "year": 2009,
+      "mood": "inglourious",
+      "text": "Gorlami! Checking the clipboard twice before the big premiere."
     },
     {
       "id": "q_django_d_silent",
       "film": "Django Unchained",
       "year": 2012,
-      "mood": "hollywood_1969",
+      "mood": "django",
       "text": "The D is silent. My e-ink refresh is silent too."
+    },
+    {
+      "id": "q_jackie_smart",
+      "film": "Jackie Brown",
+      "year": 1997,
+      "mood": "jackie_brown",
+      "text": "Del Amo mall drop? Jackie Brown stayed three steps ahead of everyone."
     },
     {
       "id": "q_cliff_booth_chill",
@@ -79,11 +93,11 @@
       "text": "I try to stay cool like Cliff Booth fixing a roof antenna in '69."
     },
     {
-      "id": "q_rick_dalton_lines",
-      "film": "Once Upon a Time in Hollywood",
-      "year": 2019,
-      "mood": "hollywood_1969",
-      "text": "Remember your lines, kid! Take two on the 35mm reel."
+      "id": "q_director_take_one",
+      "film": "Director's Cut",
+      "year": 1994,
+      "mood": "director_qt",
+      "text": "Take 1, ByteSloth! Quiet on set, roll the 35mm film."
     }
   ],
   "trivia": [
@@ -98,8 +112,8 @@
       "id": "t_red_apple",
       "film": "Shared Universe",
       "year": 1994,
-      "mood": "pulp_fiction",
-      "text": "Trivia: Red Apple cigarettes & Big Kahuna Burger link QT's films."
+      "mood": "director_qt",
+      "text": "Trivia: Red Apple & Big Kahuna Burger link nearly all of QT's films."
     },
     {
       "id": "t_game_of_death",
@@ -116,32 +130,39 @@
       "text": "Trivia: Reservoir Dogs shot on a tiny ~$1.2M budget in 35 days."
     },
     {
+      "id": "t_basterds_script",
+      "film": "Inglourious Basterds",
+      "year": 2009,
+      "mood": "inglourious",
+      "text": "Trivia: QT spent nearly a decade writing Inglourious Basterds."
+    },
+    {
+      "id": "t_django_morricone",
+      "film": "Django Unchained",
+      "year": 2012,
+      "mood": "django",
+      "text": "Trivia: Ennio Morricone wrote 'Ancora Qui' specially for Django."
+    },
+    {
+      "id": "t_jackie_rum_punch",
+      "film": "Jackie Brown",
+      "year": 1997,
+      "mood": "jackie_brown",
+      "text": "Trivia: Jackie Brown is QT's only film adapted from a novel."
+    },
+    {
       "id": "t_hateful_70mm",
       "film": "The Hateful Eight",
       "year": 2015,
-      "mood": "hollywood_1969",
+      "mood": "director_qt",
       "text": "Trivia: Hateful Eight revived rare 1960s Ultra Panavision 70mm glass."
     },
     {
-      "id": "t_morricone_oscar",
-      "film": "The Hateful Eight",
-      "year": 2015,
-      "mood": "black_tie_classic",
-      "text": "Trivia: Ennio Morricone won his first Oscar for The Hateful Eight."
-    },
-    {
-      "id": "t_trunk_shot",
-      "film": "QT Signature",
-      "year": 1992,
-      "mood": "reservoir_dogs",
-      "text": "Trivia: Almost every Tarantino movie features a signature trunk shot."
-    },
-    {
-      "id": "t_pulp_palme",
-      "film": "Pulp Fiction",
-      "year": 1994,
-      "mood": "pulp_fiction",
-      "text": "Trivia: Pulp Fiction cost $8M, won the Palme d'Or, and made $213M."
+      "id": "t_diner_scripts",
+      "film": "QT Origins",
+      "year": 1991,
+      "mood": "default",
+      "text": "Trivia: QT drafts scripts longhand in notebooks over pots of coffee."
     },
     {
       "id": "t_hollywood_sets",
@@ -154,7 +175,7 @@
       "id": "t_video_archives",
       "film": "QT Origins",
       "year": 1985,
-      "mood": "hollywood_1969",
+      "mood": "director_qt",
       "text": "Trivia: QT learned film grammar clerking at Video Archives in LA."
     }
   ],
@@ -217,10 +238,28 @@
       "id": "s_across_110th",
       "film": "Jackie Brown",
       "year": 1997,
-      "mood": "pulp_fiction",
+      "mood": "jackie_brown",
       "artist": "Bobby Womack",
       "track": "Across 110th Street",
       "text": "Airport walkway groove: Bobby Womack - Across 110th Street."
+    },
+    {
+      "id": "s_cat_people",
+      "film": "Inglourious Basterds",
+      "year": 2009,
+      "mood": "inglourious",
+      "artist": "David Bowie",
+      "track": "Cat People",
+      "text": "Cinema premiere needle-drop: David Bowie - Cat People (2009)."
+    },
+    {
+      "id": "s_django_theme",
+      "film": "Django Unchained",
+      "year": 2012,
+      "mood": "django",
+      "artist": "Luis Bacalov",
+      "track": "Django",
+      "text": "Spaghetti western vinyl: Luis Bacalov - Django main theme (2012)."
     },
     {
       "id": "s_hush_1969",
@@ -249,7 +288,7 @@
       "year": 1963,
       "kind": "birthday",
       "title": "Quentin Tarantino's Birthday",
-      "mood": "hollywood_1969",
+      "mood": "director_qt",
       "badge": "QT BDAY",
       "info_template": "QT TURNS {age} TODAY",
       "caption_template": "Happy {age}th birthday Quentin Tarantino! Roll the 35mm film."
@@ -263,7 +302,7 @@
       "title": "Kill Bill: Vol. 2 Release",
       "mood": "kill_bill",
       "badge": "KILL BILL",
-      "info_template": "KILL BILL 2 · {age}Y",
+      "info_template": "KILL BILL 2 - {age}Y",
       "caption_template": "Kill Bill Vol. 2 premiered {age} years ago today! Five-point palm."
     },
     {
@@ -275,7 +314,7 @@
       "title": "Pulp Fiction Wins Palme d'Or",
       "mood": "pulp_fiction",
       "badge": "PALME D'OR",
-      "info_template": "PULP CANNES · {age}Y",
+      "info_template": "PULP CANNES - {age}Y",
       "caption_template": "{age} years ago Pulp Fiction stunned Cannes and won the Palme d'Or!"
     },
     {
@@ -287,7 +326,7 @@
       "title": "Once Upon a Time in Hollywood",
       "mood": "hollywood_1969",
       "badge": "HOLLYWOOD",
-      "info_template": "OUATIH '69 · {age}Y",
+      "info_template": "OUATIH '69 - {age}Y",
       "caption_template": "Once Upon a Time in Hollywood turns {age} today! Cue 1969 radio."
     },
     {
@@ -297,9 +336,9 @@
       "year": 2009,
       "kind": "release",
       "title": "Inglourious Basterds",
-      "mood": "reservoir_dogs",
+      "mood": "inglourious",
       "badge": "BINGO!",
-      "info_template": "BASTERDS · {age}Y",
+      "info_template": "BASTERDS - {age}Y",
       "caption_template": "Inglourious Basterds turns {age} today! That's a bingo!"
     },
     {
@@ -311,7 +350,7 @@
       "title": "Kill Bill: Vol. 1 Release",
       "mood": "kill_bill",
       "badge": "KILL BILL",
-      "info_template": "KILL BILL 1 · {age}Y",
+      "info_template": "KILL BILL 1 - {age}Y",
       "caption_template": "Kill Bill Vol. 1 turns {age} today! Yellow jumpsuit ready."
     },
     {
@@ -345,7 +384,7 @@
       "year": 1997,
       "kind": "release",
       "title": "QT Christmas Triple Release",
-      "mood": "pulp_fiction",
+      "mood": "jackie_brown",
       "badge": "QT XMAS",
       "info_template": "JACKIE/DJANGO/H8",
       "caption_template": "QT Xmas day: Jackie Brown ('97), Django ('12) & Hateful 8 ('15)!"

@@ -40,11 +40,23 @@ DAILY_WINDOW_MINUTES = 45
 MAX_SEEN_NEWS = 60
 
 DEFAULT_MOOD_OUTFITS: dict[str, str] = {
-    "pulp_fiction": "suit_shades",
-    "kill_bill": "yellow_tracksuit",
-    "reservoir_dogs": "black_tie",
-    "hollywood_1969": "sunglasses",
-    "black_tie_classic": "black_tie",
+    "default": "idle_coffee",
+    "pulp_fiction": "pulp_fiction",
+    "kill_bill": "kill_bill",
+    "reservoir_dogs": "reservoir_dogs",
+    "hollywood_1969": "hollywood_1969",
+    "inglourious": "inglourious",
+    "django": "django",
+    "jackie_brown": "jackie_brown",
+    "director_qt": "director_qt",
+}
+
+LEGACY_SPRITE_ALIASES: dict[str, str] = {
+    "suit_shades": "pulp_fiction",
+    "yellow_tracksuit": "kill_bill",
+    "black_tie": "reservoir_dogs",
+    "sunglasses": "hollywood_1969",
+    "black_tie_classic": "inglourious",
 }
 
 DEFAULT_NEWS_KEYWORDS = [
@@ -130,9 +142,14 @@ def resolve_outfit_emotion(
         for k, v in mood_outfits.items():
             if str(k).strip() and str(v).strip():
                 merged[str(k).strip()] = str(v).strip()
-    candidate = merged.get(str(mood or "").strip(), "suit_shades")
+    key = str(mood or "").strip() or "default"
+    default_sprite = merged.get("default", "idle_coffee")
+    candidate = merged.get(key, LEGACY_SPRITE_ALIASES.get(key, default_sprite))
+    candidate = LEGACY_SPRITE_ALIASES.get(candidate, candidate)
     if valid_sprites and candidate not in valid_sprites:
-        return "suit_shades" if "suit_shades" in valid_sprites else next(iter(valid_sprites))
+        if default_sprite in valid_sprites:
+            return default_sprite
+        return "idle_coffee" if "idle_coffee" in valid_sprites else next(iter(valid_sprites))
     return candidate
 
 
@@ -366,7 +383,8 @@ class Plugin(BasePlugin):
         if expires_dt is None or now_utc >= expires_dt:
             return None
 
-        emotion = str(event.get("emotion") or "suit_shades")
+        emotion = str(event.get("emotion") or "idle_coffee")
+        emotion = LEGACY_SPRITE_ALIASES.get(emotion, emotion)
         badge = str(event.get("badge") or "QT CLUB")[:12]
         caption = sanitize_caption(str(event.get("caption") or ""), max_length=70)
         info_line = sanitize_caption(str(event.get("info_line") or ""), max_length=22)
@@ -451,7 +469,7 @@ class Plugin(BasePlugin):
                     seen_news.append(top["id"])
                     state["seen_news_ids"] = seen_news[-MAX_SEEN_NEWS:]
                     state["last_alert_at"] = now_utc.isoformat()
-                    emotion = resolve_outfit_emotion("hollywood_1969", mood_outfits, valid_sprites)
+                    emotion = resolve_outfit_emotion("director_qt", mood_outfits, valid_sprites)
                     caption = sanitize_caption(f"QT News: {top['title']}", max_length=70)
                     state["active_event"] = {
                         "type": "news",
@@ -517,16 +535,29 @@ class Plugin(BasePlugin):
     def get_preview_scenarios(self) -> list[Scenario]:
         return [
             Scenario(
+                id="qt_idle_coffee",
+                label="QT: Idle Coffee",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="QT CLUB",
+                    summary="Cinema lounge chill: brewing diner coffee between 35mm reels.",
+                    details="MUST choose emotion='idle_coffee'. Cozy hoodie coffee vibe.",
+                    preferred_emotion="idle_coffee",
+                    info_line="CINEMA LOUNGE",
+                    fallback_captions=["Good coffee, slow reels, and zero filler. Classic diner energy."],
+                ),
+            ),
+            Scenario(
                 id="qt_pulp_fiction",
                 label="QT: Pulp Fiction",
                 plugin_id=self.manifest.id,
                 context=PluginContext(
                     badge="QT QUOTE",
                     summary="Tarantino quote (Pulp Fiction, 1994): Royale with Cheese.",
-                    details="MUST choose emotion='suit_shades'. Pulp Fiction briefcase energy.",
-                    preferred_emotion="suit_shades",
+                    details="MUST choose emotion='pulp_fiction'. Vincent Vega glowing briefcase energy.",
+                    preferred_emotion="pulp_fiction",
                     info_line="Pulp Fiction (1994)",
-                    fallback_captions=["You know what they call a Quarter Pounder in Paris? Royale with Cheese."],
+                    fallback_captions=["What do they call a Quarter Pounder in Paris? Royale with Cheese."],
                 ),
             ),
             Scenario(
@@ -536,8 +567,8 @@ class Plugin(BasePlugin):
                 context=PluginContext(
                     badge="QT VINYL",
                     summary="Tarantino soundtrack (Kill Bill Vol. 1, 2003): Tomoyasu Hotei - Battle Without Honor.",
-                    details="MUST choose emotion='yellow_tracksuit'. Kill Bill katana vibe.",
-                    preferred_emotion="yellow_tracksuit",
+                    details="MUST choose emotion='kill_bill'. The Bride yellow tracksuit katana vibe.",
+                    preferred_emotion="kill_bill",
                     info_line="VINYL: Tomoyasu Hotei",
                     fallback_captions=["Boss-entry theme: Tomoyasu Hotei - Battle Without Honor (Kill Bill)."],
                 ),
@@ -549,8 +580,8 @@ class Plugin(BasePlugin):
                 context=PluginContext(
                     badge="QT TRIVIA",
                     summary="Tarantino trivia (Reservoir Dogs, 1992): Shot on a $1.2M budget in 35 days.",
-                    details="MUST choose emotion='black_tie'. Reservoir Dogs diner coffee vibe.",
-                    preferred_emotion="black_tie",
+                    details="MUST choose emotion='reservoir_dogs'. Strutting black suit & skinny tie vibe.",
+                    preferred_emotion="reservoir_dogs",
                     info_line="Reservoir Dogs (1992)",
                     fallback_captions=["Let's go to work. Black suit, skinny tie, fresh diner coffee."],
                 ),
@@ -560,12 +591,64 @@ class Plugin(BasePlugin):
                 label="QT: Hollywood 1969",
                 plugin_id=self.manifest.id,
                 context=PluginContext(
-                    badge="QT BDAY",
-                    summary="Quentin Tarantino's Birthday! Roll the 35mm reel.",
-                    details="MUST choose emotion='sunglasses'. 1969 Hollywood retro director vibe.",
-                    preferred_emotion="sunglasses",
-                    info_line="HOLLYWOOD 1969 · 35MM",
+                    badge="HOLLYWOOD",
+                    summary="Once Upon a Time in Hollywood (2019): Cliff Booth cruising 1969 LA.",
+                    details="MUST choose emotion='hollywood_1969'. Cliff Booth Hawaiian shirt & shades.",
+                    preferred_emotion="hollywood_1969",
+                    info_line="HOLLYWOOD 1969",
                     fallback_captions=["I try to stay cool like Cliff Booth fixing a roof antenna in '69."],
+                ),
+            ),
+            Scenario(
+                id="qt_inglourious",
+                label="QT: Inglourious",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="BINGO!",
+                    summary="Inglourious Basterds (2009): That's a bingo!",
+                    details="MUST choose emotion='inglourious'. Tweed coat, mustache & clipboard energy.",
+                    preferred_emotion="inglourious",
+                    info_line="BASTERDS (2009)",
+                    fallback_captions=["That's a bingo! Wait... you just say 'bingo' when tests pass."],
+                ),
+            ),
+            Scenario(
+                id="qt_django",
+                label="QT: Django",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="QT QUOTE",
+                    summary="Django Unchained (2012): The D is silent.",
+                    details="MUST choose emotion='django'. Cowboy hat, shades & lasso western vibe.",
+                    preferred_emotion="django",
+                    info_line="Django Unchained",
+                    fallback_captions=["The D is silent. My e-ink refresh is silent too."],
+                ),
+            ),
+            Scenario(
+                id="qt_jackie_brown",
+                label="QT: Jackie Brown",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="QT VINYL",
+                    summary="Jackie Brown (1997): Bobby Womack - Across 110th Street.",
+                    details="MUST choose emotion='jackie_brown'. Flight attendant cap & cool composure.",
+                    preferred_emotion="jackie_brown",
+                    info_line="VINYL: Bobby Womack",
+                    fallback_captions=["Airport walkway groove: Bobby Womack - Across 110th Street."],
+                ),
+            ),
+            Scenario(
+                id="qt_director_qt",
+                label="QT: Director / QT",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="QT BDAY",
+                    summary="Director QT on set with Red Apple cap and ByteSloth clapperboard.",
+                    details="MUST choose emotion='director_qt'. Roll the 35mm film!",
+                    preferred_emotion="director_qt",
+                    info_line="TAKE 1 // BYTESLOTH",
+                    fallback_captions=["Take 1, ByteSloth! Quiet on set, roll the 35mm film."],
                 ),
             ),
         ]
