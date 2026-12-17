@@ -66,6 +66,61 @@ DEFAULT_SCHEDULE = [
     }
 ]
 
+DAY_PRESETS: list[tuple[str, list[str]]] = [
+    ("Mon-Fri", ["mon", "tue", "wed", "thu", "fri"]),
+    ("Daily", ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
+    ("Sat-Sun", ["sat", "sun"]),
+]
+
+WINDOW_PRESETS: dict[str, dict[str, Any]] = {
+    "morning": {
+        "name": "Morning commute",
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start_time": "07:30",
+        "end_time": "09:30",
+    },
+    "late_morning": {
+        "name": "Late morning commute",
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start_time": "09:00",
+        "end_time": "10:30",
+    },
+    "evening": {
+        "name": "Evening commute",
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start_time": "16:30",
+        "end_time": "18:30",
+    },
+    "weekend": {
+        "name": "Weekend outing",
+        "days": ["sat", "sun"],
+        "start_time": "10:00",
+        "end_time": "13:00",
+    },
+}
+
+
+def _minutes_to_hhmm(total_minutes: int) -> str:
+    clamped = max(0, min(23 * 60 + 45, int(total_minutes)))
+    return f"{clamped // 60:02d}:{clamped % 60:02d}"
+
+
+def _shift_hhmm(hhmm: str, delta_minutes: int) -> str:
+    base = _hhmm_to_minutes(hhmm)
+    if base is None:
+        base = 9 * 60
+    return _minutes_to_hhmm(base + delta_minutes)
+
+
+def _day_preset_label(days: list[str]) -> str:
+    norm = [str(d).strip().lower()[:3] for d in (days or []) if str(d).strip()]
+    for label, preset_days in DAY_PRESETS:
+        if norm == preset_days:
+            return label
+    if not norm:
+        return "Daily"
+    return ", ".join(d.title() for d in norm)
+
 
 def _normalize_swedish(text: str) -> str:
     """Fold Swedish diacritics to plain ASCII for search matching and e-ink rendering."""
@@ -1023,11 +1078,11 @@ class Plugin(BasePlugin):
                 item_dict["sub_items"] = sub_items
             left_items.append(item_dict)
 
-        # Right Panel: Schedule Windows + Configured Stops & Filters
+        # Right Panel: Schedule Windows + Configured Stops (100% button-driven)
         right_items: list[dict[str, Any]] = []
         for idx, win in enumerate(schedule):
             wname = str(win.get("name") or f"Commute #{idx + 1}")
-            days = ", ".join(str(d).title() for d in (win.get("days") or [])) or "Daily"
+            day_label = _day_preset_label(win.get("days") or [])
             st_time = str(win.get("start_time") or "09:00")
             en_time = str(win.get("end_time") or "10:00")
             is_sel = idx == sel_idx
@@ -1041,32 +1096,21 @@ class Plugin(BasePlugin):
 
             sub_items: list[dict[str, Any]] = []
             for s_idx, stop in enumerate(win.get("stops") or []):
-                modes_str = ", ".join(stop.get("transport_modes") or ["ALL"])
-                lines_str = ", ".join(stop.get("lines") or [])
-                dest_str = ", ".join(stop.get("destination_filter") or [])
-                meta_bits = [f"ID {stop.get('site_id')}", f"Modes: {modes_str}"]
-                if lines_str:
-                    meta_bits.append(f"Lines: {lines_str}")
-                if stop.get("direction_code") is not None:
-                    meta_bits.append(f"Dir: {stop.get('direction_code')}")
-                if dest_str:
-                    meta_bits.append(f"To: {dest_str}")
+                sname = str(stop.get("site_name") or f"Site {stop.get('site_id')}")
+                modes_list = [str(m).upper() for m in (stop.get("transport_modes") or []) if str(m).strip()]
+                lines_list = [str(x).strip() for x in (stop.get("lines") or []) if str(x).strip()]
+                dest_list = [str(d).strip() for d in (stop.get("destination_filter") or []) if str(d).strip()]
+                if lines_list:
+                    route_label = f"{'/'.join(modes_list) or 'SL'} {','.join(lines_list)}"
+                    if dest_list:
+                        route_label += f" -> {', '.join(dest_list)}"
+                else:
+                    route_label = f"All {', '.join(modes_list)}" if modes_list else "All transit"
                 sub_items.append(
                     {
-                        "title": str(stop.get("site_name") or f"Site {stop.get('site_id')}"),
-                        "meta": f"({' · '.join(meta_bits)})",
+                        "title": f"{sname} — {route_label}",
+                        "meta": f"(ID {stop.get('site_id')})",
                         "actions": [
-                            {
-                                "name": "edit_stop_filters",
-                                "label": "Lines/Dest",
-                                "style": "ghost",
-                                "prompt": {
-                                    "key": "filter_spec",
-                                    "message": "Optional filters as 'lines=80,443; dest=Nybroplan; dir=1' (leave blank to clear):",
-                                    "default": f"lines={lines_str}; dest={dest_str}".strip("; "),
-                                },
-                                "payload": {"window_index": idx, "stop_index": s_idx},
-                            },
                             {
                                 "name": "remove_stop",
                                 "label": "<- Remove",
@@ -1079,23 +1123,42 @@ class Plugin(BasePlugin):
 
             win_actions: list[dict[str, Any]] = [
                 {
-                    "name": "edit_window",
-                    "label": "Edit Hours/Days",
+                    "name": "adjust_window_time",
+                    "label": "Start -30m",
+                    "style": "ghost",
+                    "payload": {"window_index": idx, "field": "start_time", "delta": -30},
+                },
+                {
+                    "name": "adjust_window_time",
+                    "label": "Start +30m",
+                    "style": "ghost",
+                    "payload": {"window_index": idx, "field": "start_time", "delta": 30},
+                },
+                {
+                    "name": "adjust_window_time",
+                    "label": "End -30m",
+                    "style": "ghost",
+                    "payload": {"window_index": idx, "field": "end_time", "delta": -30},
+                },
+                {
+                    "name": "adjust_window_time",
+                    "label": "End +30m",
+                    "style": "ghost",
+                    "payload": {"window_index": idx, "field": "end_time", "delta": 30},
+                },
+                {
+                    "name": "cycle_window_days",
+                    "label": f"Days: {day_label}",
                     "style": "secondary",
-                    "prompt": {
-                        "key": "window_spec",
-                        "message": "Format: 'Name | mon,tue,wed,thu,fri | 09:00-10:00'",
-                        "default": f"{wname} | {','.join(win.get('days') or [])} | {st_time}-{en_time}",
-                    },
                     "payload": {"window_index": idx},
-                }
+                },
             ]
             if not is_sel:
                 win_actions.append(
                     {
                         "name": "select_window",
                         "label": "Select Target",
-                        "style": "ghost",
+                        "style": "primary",
                         "payload": {"window_index": idx},
                     }
                 )
@@ -1115,7 +1178,7 @@ class Plugin(BasePlugin):
                     "title": wname,
                     "online": is_live,
                     "time_label": f"{st_time}-{en_time}",
-                    "meta": f"{days} · {len(win.get('stops') or [])} stop(s)",
+                    "meta": f"{day_label} · {len(win.get('stops') or [])} route(s)",
                     "tags": tags,
                     "actions": win_actions,
                     "sub_items": sub_items,
@@ -1126,21 +1189,32 @@ class Plugin(BasePlugin):
             {
                 "id": "add_new_window",
                 "title": "Add Commute Window",
-                "meta": "Create another schedule (e.g. Evening home commute).",
-                "input": {
-                    "key": "window_spec",
-                    "placeholder": "Evening commute | mon,tue,wed,thu,fri | 17:00-18:30",
-                    "value": "",
-                    "max_length": 90,
-                },
+                "meta": "Pick a 1-click preset below, then fine-tune its hours with +/-30m buttons.",
                 "actions": [
                     {
-                        "name": "add_window",
-                        "label": "+ Add Window",
+                        "name": "add_window_preset",
+                        "label": "+ Morning (07:30-09:30)",
                         "style": "secondary",
-                        "include_input": True,
-                        "payload": {},
-                    }
+                        "payload": {"preset": "morning"},
+                    },
+                    {
+                        "name": "add_window_preset",
+                        "label": "+ Late Morning (09:00-10:30)",
+                        "style": "secondary",
+                        "payload": {"preset": "late_morning"},
+                    },
+                    {
+                        "name": "add_window_preset",
+                        "label": "+ Evening (16:30-18:30)",
+                        "style": "secondary",
+                        "payload": {"preset": "evening"},
+                    },
+                    {
+                        "name": "add_window_preset",
+                        "label": "+ Weekend (10:00-13:00)",
+                        "style": "secondary",
+                        "payload": {"preset": "weekend"},
+                    },
                 ],
             }
         )
@@ -1287,47 +1361,50 @@ class Plugin(BasePlugin):
             else:
                 msg = "Window not found"
 
-        elif action == "edit_stop_filters":
-            widx = int(payload.get("window_index", 0))
-            sidx = int(payload.get("stop_index", 0))
-            spec = str(payload.get("filter_spec") or "")
-            stop = schedule[widx]["stops"][sidx]
-            lines: list[str] = []
-            dests: list[str] = []
-            dir_code: int | None = None
-            for part in spec.split(";"):
-                if "=" not in part:
-                    continue
-                k, v = [x.strip() for x in part.split("=", 1)]
-                kl = k.lower()
-                if kl in {"line", "lines"}:
-                    lines = [x.strip() for x in v.split(",") if x.strip()]
-                elif kl in {"dest", "destination", "to"}:
-                    dests = [x.strip() for x in v.split(",") if x.strip()]
-                elif kl in {"dir", "direction", "direction_code"} and v.isdigit():
-                    dir_code = int(v)
-            stop["lines"] = lines
-            stop["destination_filter"] = dests
-            stop["direction_code"] = dir_code
-            self._save_config(cfg, settings)
-            msg = f"Updated filters for {stop.get('site_name', 'stop')}"
-
-        elif action == "add_window":
-            spec = str(payload.get("window_spec") or "").strip()
-            if not spec:
-                raise ValueError("Please provide 'Name | mon,tue,wed,thu,fri | 17:00-18:00'.")
-            new_win = self._parse_window_spec(spec)
+        elif action == "add_window_preset":
+            preset_key = str(payload.get("preset") or "evening").strip().lower()
+            tpl = WINDOW_PRESETS.get(preset_key) or WINDOW_PRESETS["evening"]
+            new_win = {
+                "name": tpl["name"],
+                "days": list(tpl["days"]),
+                "start_time": tpl["start_time"],
+                "end_time": tpl["end_time"],
+                "stops": [],
+            }
             schedule.append(new_win)
             cfg["selected_window_index"] = len(schedule) - 1
             self._save_config(cfg, settings)
-            msg = f"Added commute window '{new_win['name']}'"
+            msg = f"Added '{new_win['name']}' ({new_win['start_time']}-{new_win['end_time']})"
 
-        elif action == "edit_window":
-            widx = int(payload.get("window_index", 0))
-            spec = str(payload.get("window_spec") or "").strip()
-            schedule[widx] = self._parse_window_spec(spec, fallback=schedule[widx])
+        elif action == "adjust_window_time":
+            widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
+            field = str(payload.get("field") or "start_time")
+            if field not in {"start_time", "end_time"}:
+                raise ValueError(f"Invalid window time field: {field!r}")
+            delta = int(payload.get("delta", 30))
+            win = schedule[widx]
+            new_val = _shift_hhmm(str(win.get(field) or "09:00"), delta)
+            win[field] = new_val
+            # Keep end_time at least 30m after start_time
+            st_m = _hhmm_to_minutes(str(win.get("start_time") or "09:00")) or 540
+            en_m = _hhmm_to_minutes(str(win.get("end_time") or "10:00")) or 600
+            if en_m <= st_m:
+                if field == "start_time":
+                    win["end_time"] = _minutes_to_hhmm(st_m + 30)
+                else:
+                    win["start_time"] = _minutes_to_hhmm(max(0, en_m - 30))
             self._save_config(cfg, settings)
-            msg = f"Updated window '{schedule[widx]['name']}'"
+            msg = f"Updated '{win['name']}' to {win['start_time']}-{win['end_time']}"
+
+        elif action == "cycle_window_days":
+            widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
+            win = schedule[widx]
+            cur_label = _day_preset_label(win.get("days") or [])
+            cur_pos = next((i for i, (lbl, _) in enumerate(DAY_PRESETS) if lbl == cur_label), -1)
+            next_label, next_days = DAY_PRESETS[(cur_pos + 1) % len(DAY_PRESETS)]
+            win["days"] = list(next_days)
+            self._save_config(cfg, settings)
+            msg = f"Set '{win['name']}' days to {next_label}"
 
         elif action == "select_window":
             widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))

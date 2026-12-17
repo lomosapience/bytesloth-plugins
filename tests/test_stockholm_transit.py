@@ -192,6 +192,24 @@ def test_schedule_windows_ui_actions_and_live_fetch(tmp_path: Path, monkeypatch)
     # Remove the BUS route so the remaining assertion checks pure SHIP 80 ferry behavior
     plugin.handle_action("remove_stop", {"window_index": 0, "stop_index": 1}, thu_morning, settings)
 
+    # Verify right-hand panel has ZERO string filter prompts & ZERO pipe-string window inputs!
+    view_now = plugin.get_ui_state(thu_morning, settings)
+    win0_card = [i for i in view_now["right_items"] if i["id"] == "win_0"][0]
+    add_win_card = [i for i in view_now["right_items"] if i["id"] == "add_new_window"][0]
+    assert "input" not in add_win_card
+    assert all(a["name"] != "edit_stop_filters" for sub in win0_card["sub_items"] for a in sub["actions"])
+    assert any(a["name"] == "add_window_preset" for a in add_win_card["actions"])
+
+    # Test 1-click preset window, 30-min time stepper, and day cycling
+    res_ev = plugin.handle_action("add_window_preset", {"preset": "evening"}, thu_morning, settings)
+    assert "Evening commute" in res_ev["message"]
+    plugin.handle_action("adjust_window_time", {"window_index": 1, "field": "start_time", "delta": 30}, thu_morning, settings)
+    plugin.handle_action("cycle_window_days", {"window_index": 1}, thu_morning, settings)
+    cfg_after = plugin._load_config(settings)
+    assert cfg_after["schedule"][1]["start_time"] == "17:00"
+    assert len(cfg_after["schedule"][1]["days"]) == 7  # Cycled Mon-Fri -> Daily
+    plugin.handle_action("remove_window", {"window_index": 1}, thu_morning, settings)
+
     # 2. Outside commute window (Saturday) -> completely dormant without calling SL API
     api_called = False
 

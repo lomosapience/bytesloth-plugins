@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-17T17:49:48+00:00",
+  "updated_at": "2026-12-17T18:26:00+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -86,15 +86,15 @@
     {
       "id": "stockholm_transit",
       "name": "Stockholm SL Transit",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "min_core_version": "2.0.0",
       "description": "Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram) using the keyless Trafiklab SL Transport API. Features address-first nearby stop discovery, multi-stop mode/line/destination filters, walk-time cutoff, and personal commute schedules.",
       "priority": 88,
       "author": "lomosapience",
-      "changelog": "Replaced manual transport-mode text inputs with clickable transport-type buttons and per-route clickable cards (+ Add to Window) on every nearby SL stop, allowed adding multiple routes from the same stop, and upgraded route enrichment to a shared keep-alive HTTP client with automatic backfill for cached searches.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/stockholm_transit-1.2.0.zip",
-      "sha256": "5002f447f4243990184e8539a5b6f8d63dec2c74080ba14968cf71eeabb1aaca",
-      "size_bytes": 37873,
+      "changelog": "Removed manual Lines/Dest filter prompts and pipe-string commute window inputs; replaced with 1-click commute window presets, 30-minute Start/End time steppers, and a 1-click Mon-Fri / Daily / Sat-Sun day toggle.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/stockholm_transit-1.2.1.zip",
+      "sha256": "86041b8b6b5966ca95d03e5de96d9df7a08939e895c6f6a7ab9d7e4797ebcdac",
+      "size_bytes": 38343,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/stockholm_transit/sprites/ferry_commute/frame_0.png",
       "sprites": [
         "ferry_commute",
