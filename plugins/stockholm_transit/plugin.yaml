@@ -1,6 +1,6 @@
 id: stockholm_transit
 name: Stockholm SL Transit
-version: "1.3.1"
+version: "1.4.0"
 min_core_version: "2.0.0"
 description: >-
   Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram)
@@ -17,9 +17,10 @@ setup_guide: |
   python3 plugins/stockholm_transit/scripts/setup_commute.py
   ```
 changelog: >-
-  Converted Add Commute Window presets in ui/index.html into pixel-identical 2-line
-  fixed-size tiles (width: 100%, height: 52px) so all 4 buttons stay perfectly symmetric
-  on every viewport width.
+  Added 4 new animated 1-bit transit-role sprites (bus_driver, ferry_pirate,
+  captain_wheel, metro_conductor) so ByteSloth drives the bus for BUS routes,
+  rotates between pirate and sea-captain moods for SHIP/ferry rides, and conducts
+  for METRO/TRAIN/TRAM.
 enabled: true
 priority: 88
 ttl_seconds: 60
@@ -35,6 +36,18 @@ persona_hint: >-
   Only mention the exact line numbers, destinations, and departure minutes provided
   in the context. Keep captions <= 70 plain ASCII chars.
 sprites:
+  bus_driver:
+    description: "Cheerful hoodie sloth in a bus-driver cap gripping a big steering wheel."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  ferry_pirate:
+    description: "Cheeky hoodie sloth in a pirate hat and eyepatch ready to sail the Stockholm ferry."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  captain_wheel:
+    description: "Proud hoodie sloth in a nautical captain cap steering a ship's helm wheel."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  metro_conductor:
+    description: "Alert hoodie sloth in a rail conductor cap with a whistle for metro/train/tram rides."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   ferry_commute:
     description: "Cheerful hoodie sloth in a tiny captain cap waving with a steaming travel mug and water waves."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]

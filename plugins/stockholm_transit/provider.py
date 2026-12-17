@@ -773,7 +773,14 @@ class Plugin(BasePlugin):
         if soonest["minutes"] <= min_walk + 4:
             emotion = "hurry_catch"
         elif soonest["mode"] == "SHIP":
-            emotion = "ferry_commute"
+            # Playfully rotate between Pirate Sloth, Ship-Helm Captain, and Coffee Captain
+            ship_moods = ("ferry_pirate", "captain_wheel", "ferry_commute")
+            slot = (now.timetuple().tm_yday + (now.hour // 3)) % len(ship_moods)
+            emotion = ship_moods[slot]
+        elif soonest["mode"] == "BUS":
+            emotion = "bus_driver"
+        elif soonest["mode"] in {"METRO", "TRAIN", "TRAM"}:
+            emotion = "metro_conductor" if soonest["minutes"] < 20 else "transit_chill"
         elif soonest["minutes"] >= 20:
             emotion = "transit_chill"
         else:
@@ -1519,16 +1526,42 @@ class Plugin(BasePlugin):
     def get_preview_scenarios(self) -> list[Scenario]:
         return [
             Scenario(
-                id="sl_ferry_80",
-                label="SL: Ferry 80 Nacka Strand",
+                id="sl_bus_driver",
+                label="SL: Bus Driver",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="SL BUS",
+                    summary="Commute window 'Evening commute': BUS 25M -> Glasbruksgatan in 11 min (Nacka trafikplats).",
+                    details="Sloth is behind the wheel of bus 25M! Next buses in 11 min and 26 min.",
+                    preferred_emotion="bus_driver",
+                    info_line="25M Glasbr 11m,26m",
+                    fallback_captions=["All aboard! Bus 25M to Glasbruksgatan in 11m, 26m."],
+                ),
+            ),
+            Scenario(
+                id="sl_ferry_pirate",
+                label="SL: Ferry Pirate",
                 plugin_id=self.manifest.id,
                 context=PluginContext(
                     badge="SL FERRY",
                     summary="Commute window 'Morning office commute': SHIP 80 -> Nybroplan in 12 min (Nacka strand).",
-                    details="Next SL ferry 80 to Nybroplan departs in 12 min, then 42 min.",
-                    preferred_emotion="ferry_commute",
+                    details="Ahoy! Pirate Sloth says ferry 80 to Nybroplan departs in 12 min, then 42 min.",
+                    preferred_emotion="ferry_pirate",
                     info_line="80 Nybropl 12m,42m",
-                    fallback_captions=["Ferry 80 to Nybroplan: 12m, 42m. Smooth sailing!"],
+                    fallback_captions=["Ahoy! Ferry 80 to Nybroplan sets sail in 12m, 42m!"],
+                ),
+            ),
+            Scenario(
+                id="sl_captain_wheel",
+                label="SL: Captain at the Helm",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="SL FERRY",
+                    summary="Commute window 'Morning office commute': SHIP 80 -> Nybroplan in 14 min (Nacka strand).",
+                    details="Captain Sloth at the helm for ferry 80 to Nybroplan in 14 min.",
+                    preferred_emotion="captain_wheel",
+                    info_line="80 Nybropl 14m,44m",
+                    fallback_captions=["Captain Sloth ready! Ferry 80 to Nybroplan in 14m."],
                 ),
             ),
             Scenario(
@@ -1545,16 +1578,16 @@ class Plugin(BasePlugin):
                 ),
             ),
             Scenario(
-                id="sl_metro_chill",
-                label="SL: Metro Commute",
+                id="sl_metro_conductor",
+                label="SL: Metro Conductor",
                 plugin_id=self.manifest.id,
                 context=PluginContext(
                     badge="SL METRO",
                     summary="Commute window 'Evening commute': METRO 14 -> Morby C in 9 min.",
                     details="Green/Red line metro departures.",
-                    preferred_emotion="bus_metro_wait",
+                    preferred_emotion="metro_conductor",
                     info_line="14 Morby C 9m,14m",
-                    fallback_captions=["Metro 14 to Morby C in 9m, then 14m."],
+                    fallback_captions=["Next train! Metro 14 to Morby C in 9m, then 14m."],
                 ),
             ),
         ]

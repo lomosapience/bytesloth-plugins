@@ -261,16 +261,27 @@ def test_schedule_windows_ui_actions_and_live_fetch(tmp_path: Path, monkeypatch)
     assert asyncio.run(plugin.fetch_context(sat_morning, settings)) is None
     assert api_called is False
 
-    # 3. Inside active Thursday morning window -> fetches departures and renders ferry_commute!
+    # 3. Inside active Thursday morning window -> fetches departures and renders pirate/captain ferry sprite!
     ctx = asyncio.run(plugin.fetch_context(thu_morning, settings))
     assert api_called is True
     assert ctx is not None
     assert ctx.triggers_costume is True
     assert ctx.badge == "SL FERRY"
-    assert ctx.preferred_emotion == "ferry_commute"
+    assert ctx.preferred_emotion in {"ferry_pirate", "captain_wheel", "ferry_commute"}
     assert ctx.live_poll_seconds == 60
     assert "12m,42m" in ctx.info_line
     assert len(ctx.info_line) <= 22
+
+    # 3b. BUS departure renders bus_driver sprite!
+    plugin.handle_action("remove_stop", {"window_index": 0, "stop_index": 0}, thu_morning, settings)
+    plugin.handle_action("add_stop", bus_sub["actions"][0]["payload"], thu_morning, settings)
+    ctx_bus = asyncio.run(plugin.fetch_context(datetime(2026, 12, 17, 9, 5), settings))  # 09:17 is 12m away -> bus_driver!
+    assert ctx_bus is not None
+    assert ctx_bus.badge == "SL BUS"
+    assert ctx_bus.preferred_emotion == "bus_driver"
+    # Restore SHIP 80 for hurry_catch assertion
+    plugin.handle_action("remove_stop", {"window_index": 0, "stop_index": 0}, thu_morning, settings)
+    plugin.handle_action("add_stop", ship_sub["actions"][0]["payload"], thu_morning, settings)
 
     # 4. When next departure is soon (<= min_walk + 4 = 9 min) -> hurry_catch!
     thu_hurry = datetime(2026, 12, 17, 9, 15)  # 09:22 is 7m away (catchable, hurry!)
