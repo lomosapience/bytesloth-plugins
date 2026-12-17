@@ -226,11 +226,11 @@
       let reqSeq = 0;
       const pending = new Map();
 
-      function callHost(type, payload) {
+      function callHost(message) {
         return new Promise((resolve, reject) => {
           const reqId = `dc_${++reqSeq}_${Date.now()}`;
           pending.set(reqId, { resolve, reject });
-          window.parent.postMessage({ type, reqId, pluginId: PLUGIN_ID, payload: payload || {} }, "*");
+          window.parent.postMessage({ ...(message || {}), reqId, pluginId: PLUGIN_ID }, "*");
           setTimeout(() => {
             if (pending.has(reqId)) {
               pending.delete(reqId);
@@ -242,10 +242,10 @@
 
       window.addEventListener("message", (ev) => {
         const msg = ev.data || {};
-        if (!msg.reqId || !pending.has(msg.reqId)) return;
+        if (msg.type !== "bytesloth:response" || !msg.reqId || !pending.has(msg.reqId)) return;
         const { resolve, reject } = pending.get(msg.reqId);
         pending.delete(msg.reqId);
-        if (msg.error) reject(new Error(msg.error));
+        if (!msg.ok || msg.error) reject(new Error(msg.error || "Request failed"));
         else resolve(msg.data);
       });
 
@@ -254,8 +254,8 @@
         window.parent.postMessage({ type: "bytesloth:resize", pluginId: PLUGIN_ID, height: h }, "*");
       }
 
-      function toast(text) {
-        window.parent.postMessage({ type: "bytesloth:toast", pluginId: PLUGIN_ID, text }, "*");
+      function toast(message) {
+        window.parent.postMessage({ type: "bytesloth:toast", pluginId: PLUGIN_ID, message }, "*");
       }
 
       function esc(s) {
@@ -336,7 +336,7 @@
 
       async function loadView() {
         try {
-          const res = await callHost("bytesloth:getView");
+          const res = await callHost({ type: "bytesloth:getView" });
           renderState(res && res.view ? res.view : res);
         } catch (err) {
           threadEl.innerHTML = `<div class="empty">Failed to load chat: ${esc(err.message)}</div>`;
@@ -349,14 +349,14 @@
         btnSend.disabled = true;
         btnSend.textContent = "Sending...";
         try {
-          const res = await callHost("bytesloth:action", {
+          const res = await callHost({
+            type: "bytesloth:action",
             action: "send_message",
             payload: { message: clean, source: "web_admin" },
           });
           input.value = "";
           if (res && res.view) renderState(res.view);
           else await loadView();
-          toast("ByteSloth replied on e-ink!");
         } catch (err) {
           toast("Chat failed: " + err.message);
         } finally {
@@ -380,7 +380,11 @@
       btnClear.addEventListener("click", async () => {
         btnClear.disabled = true;
         try {
-          const res = await callHost("bytesloth:action", { action: "clear_overlay", payload: {} });
+          const res = await callHost({
+            type: "bytesloth:action",
+            action: "clear_overlay",
+            payload: {},
+          });
           if (res && res.view) renderState(res.view);
           else await loadView();
           toast("Dismissed chat overlay from e-ink");
