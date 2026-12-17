@@ -1261,6 +1261,16 @@ class Plugin(BasePlugin):
             "right_count": f"{total_stops} stop(s)",
             "right_empty": "No commute windows yet.",
             "right_items": right_items,
+            "custom_data": {
+                "home_address": cfg.get("home_address") or "",
+                "last_search_query": cfg.get("last_search_query") or cfg.get("home_address") or "",
+                "walk_radius_m": walk_radius_m,
+                "min_walk_time_min": min_walk,
+                "selected_window_index": sel_idx,
+                "active_window_indices": [i for i, w in enumerate(schedule) if w in active_now],
+                "stops_results": cached_results[:12],
+                "schedule": schedule,
+            },
         }
 
     @staticmethod
@@ -1413,6 +1423,31 @@ class Plugin(BasePlugin):
             cfg["selected_window_index"] = len(schedule) - 1
             self._save_config(cfg, settings)
             msg = f"Added '{new_win['name']}' ({new_win['start_time']}-{new_win['end_time']})"
+
+        elif action == "update_window":
+            if not schedule:
+                msg = "No commute window to update"
+            else:
+                widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
+                win = schedule[widx]
+                if "start_time" in payload and _hhmm_to_minutes(str(payload["start_time"])) is not None:
+                    win["start_time"] = str(payload["start_time"]).strip()
+                if "end_time" in payload and _hhmm_to_minutes(str(payload["end_time"])) is not None:
+                    win["end_time"] = str(payload["end_time"]).strip()
+                if "days" in payload and isinstance(payload["days"], list):
+                    valid_days = [
+                        str(d).strip().lower()[:3]
+                        for d in payload["days"]
+                        if str(d).strip().lower()[:3] in DAY_NAMES
+                    ]
+                    if valid_days:
+                        # Keep canonical Mon..Sun order
+                        day_set = set(valid_days)
+                        win["days"] = [d for d in DAY_NAMES if d in day_set]
+                if "name" in payload and str(payload["name"]).strip():
+                    win["name"] = sanitize_caption(str(payload["name"]).strip(), max_length=48)
+                self._save_config(cfg, settings)
+                msg = f"Saved '{win['name']}' ({win['start_time']}-{win['end_time']})"
 
         elif action == "adjust_window_time":
             if not schedule:

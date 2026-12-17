@@ -1,6 +1,6 @@
 id: stockholm_transit
 name: Stockholm SL Transit
-version: "1.2.4"
+version: "1.3.0"
 min_core_version: "2.0.0"
 description: >-
   Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram)
@@ -17,19 +17,19 @@ setup_guide: |
   python3 plugins/stockholm_transit/scripts/setup_commute.py
   ```
 changelog: >-
-  Balanced and standardized button labels (+ Add, Added, Remove, symmetric 2x2
-  commute window presets) for crisp, aligned button layouts.
+  Migrated SL Transit to its own embedded custom HTML/CSS/JS page (ui/index.html)
+  featuring native start/end time pickers, clickable Mon-Sun day toggle pills,
+  symmetric 2x2 commute presets, and clickable route cards — updatable via Plugin Hub
+  with zero core Docker rebuilds.
 enabled: true
 priority: 88
 ttl_seconds: 60
 ui_panel:
-  type: two_column_tracker
+  type: custom_page
   tab_label: SL Transit
-  subtitle: "Trafiklab SL v1 · address-first stop picker & commute schedule"
-  left_title: Find Nearby SL Stops
-  left_description: "Search your home address, neighborhood, or lat,lon to discover nearby SL piers, bus stops, and metro/train stations within walking distance."
-  right_title: Commute Schedule & Stops
-  right_description: "Adjust commute windows with 1-click presets, 30-min time steppers, and day toggles."
+  entry: ui/index.html
+  height: 760
+  subtitle: "Trafiklab SL v1 · custom embedded plugin page"
 persona_hint: >-
   You are ByteSloth keeping your human on time for their Stockholm SL commute
   (ferry, bus, metro, train, or tram)! Be crisp, helpful, and playfully encouraging.

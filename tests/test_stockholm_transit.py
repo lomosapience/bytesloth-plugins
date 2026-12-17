@@ -225,11 +225,19 @@ def test_schedule_windows_ui_actions_and_live_fetch(tmp_path: Path, monkeypatch)
     # Test 1-click preset window, 30-min time stepper, and day cycling
     res_ev = plugin.handle_action("add_window_preset", {"preset": "evening"}, thu_morning, settings)
     assert "Evening commute" in res_ev["message"]
-    plugin.handle_action("adjust_window_time", {"window_index": 1, "field": "start_time", "delta": 30}, thu_morning, settings)
-    plugin.handle_action("cycle_window_days", {"window_index": 1}, thu_morning, settings)
+    # Test native time picker + individual day pill updates via update_window
+    plugin.handle_action(
+        "update_window",
+        {"window_index": 1, "start_time": "17:15", "end_time": "19:45", "days": ["mon", "wed", "fri"]},
+        thu_morning,
+        settings,
+    )
     cfg_after = plugin._load_config(settings)
-    assert cfg_after["schedule"][1]["start_time"] == "17:00"
-    assert len(cfg_after["schedule"][1]["days"]) == 7  # Cycled Mon-Fri -> Daily
+    assert cfg_after["schedule"][1]["start_time"] == "17:15"
+    assert cfg_after["schedule"][1]["end_time"] == "19:45"
+    assert cfg_after["schedule"][1]["days"] == ["mon", "wed", "fri"]
+    assert (PLUGIN_DIR / "ui" / "index.html").is_file()
+    assert "custom_data" in plugin.get_ui_state(thu_morning, settings)
     plugin.handle_action("remove_window", {"window_index": 1}, thu_morning, settings)
 
     # Also verify deleting the last remaining window works cleanly without recreating it
