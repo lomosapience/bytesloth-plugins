@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-17T20:06:23+00:00",
+  "updated_at": "2026-12-17T20:13:12+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -86,15 +86,15 @@
     {
       "id": "stockholm_transit",
       "name": "Stockholm SL Transit",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "min_core_version": "2.0.0",
       "description": "Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram) using the keyless Trafiklab SL Transport API. Features address-first nearby stop discovery, multi-stop mode/line/destination filters, walk-time cutoff, and personal commute schedules.",
       "priority": 88,
       "author": "lomosapience",
-      "changelog": "Added 4 new animated 1-bit transit-role sprites (bus_driver, ferry_pirate, captain_wheel, metro_conductor) so ByteSloth drives the bus for BUS routes, rotates between pirate and sea-captain moods for SHIP/ferry rides, and conducts for METRO/TRAIN/TRAM.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/stockholm_transit-1.4.0.zip",
-      "sha256": "d4f3c430fb8c98c094d177899653078a56971ee632b870d68876d40f079aec93",
-      "size_bytes": 64594,
+      "changelog": "Guided the AI brain to consistently pick mode-matched transit sprites (bus_driver for BUS, ferry_pirate/captain_wheel/ferry_commute for SHIP, metro_conductor for METRO/TRAIN/TRAM, hurry_catch only when departure is imminent).",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/stockholm_transit-1.4.1.zip",
+      "sha256": "e80f534fccf7799d1386332cedde2517d4674619be5dd69f9598390291b29970",
+      "size_bytes": 64707,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/stockholm_transit/sprites/bus_driver/frame_0.png",
       "sprites": [
         "bus_driver",

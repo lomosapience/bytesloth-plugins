@@ -796,7 +796,8 @@ class Plugin(BasePlugin):
             summary=f"Commute window '{active_win.get('name', 'Commute')}': {lines_desc}.",
             details=(
                 f"Active Stockholm SL commute departures (min walk {int(min_walk)}m): {lines_desc}. "
-                "Give a helpful, upbeat commuter heads-up in <= 70 plain ASCII chars."
+                f"MUST choose emotion='{emotion}' for this ride. "
+                "Give a helpful, in-character commuter heads-up in <= 70 plain ASCII chars."
             ),
             preferred_emotion=emotion,
             info_line=info_line,

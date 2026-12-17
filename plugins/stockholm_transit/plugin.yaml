@@ -1,6 +1,6 @@
 id: stockholm_transit
 name: Stockholm SL Transit
-version: "1.4.0"
+version: "1.4.1"
 min_core_version: "2.0.0"
 description: >-
   Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram)
@@ -17,10 +17,9 @@ setup_guide: |
   python3 plugins/stockholm_transit/scripts/setup_commute.py
   ```
 changelog: >-
-  Added 4 new animated 1-bit transit-role sprites (bus_driver, ferry_pirate,
-  captain_wheel, metro_conductor) so ByteSloth drives the bus for BUS routes,
-  rotates between pirate and sea-captain moods for SHIP/ferry rides, and conducts
-  for METRO/TRAIN/TRAM.
+  Guided the AI brain to consistently pick mode-matched transit sprites (bus_driver
+  for BUS, ferry_pirate/captain_wheel/ferry_commute for SHIP, metro_conductor for
+  METRO/TRAIN/TRAM, hurry_catch only when departure is imminent).
 enabled: true
 priority: 88
 ttl_seconds: 60
@@ -32,33 +31,36 @@ ui_panel:
   subtitle: "Trafiklab SL v1 · custom embedded plugin page"
 persona_hint: >-
   You are ByteSloth keeping your human on time for their Stockholm SL commute
-  (ferry, bus, metro, train, or tram)! Be crisp, helpful, and playfully encouraging.
-  Only mention the exact line numbers, destinations, and departure minutes provided
-  in the context. Keep captions <= 70 plain ASCII chars.
+  (ferry, bus, metro, train, or tram)! Be crisp, helpful, and playfully in-character:
+  ALWAYS select emotion='bus_driver' for BUS rides (unless hurry_catch is requested),
+  emotion='ferry_pirate', 'captain_wheel', or 'ferry_commute' for SHIP/ferry rides,
+  emotion='metro_conductor' for METRO/TRAIN/TRAM rides, and 'hurry_catch' only when
+  explicitly requested. Only mention the exact line numbers, destinations, and departure
+  minutes provided in the context. Keep captions <= 70 plain ASCII chars.
 sprites:
   bus_driver:
-    description: "Cheerful hoodie sloth in a bus-driver cap gripping a big steering wheel."
+    description: "PRIMARY sprite for ALL BUS rides: cheerful hoodie sloth in a bus-driver cap gripping a big steering wheel."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   ferry_pirate:
-    description: "Cheeky hoodie sloth in a pirate hat and eyepatch ready to sail the Stockholm ferry."
+    description: "PRIMARY sprite for SHIP/ferry rides: cheeky hoodie sloth in a pirate hat and eyepatch ready to sail."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   captain_wheel:
-    description: "Proud hoodie sloth in a nautical captain cap steering a ship's helm wheel."
+    description: "PRIMARY sprite for SHIP/ferry rides: proud hoodie sloth in a nautical captain cap steering a ship's helm."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   metro_conductor:
-    description: "Alert hoodie sloth in a rail conductor cap with a whistle for metro/train/tram rides."
+    description: "PRIMARY sprite for METRO/TRAIN/TRAM rides: alert hoodie sloth in a rail conductor cap with a whistle."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   ferry_commute:
-    description: "Cheerful hoodie sloth in a tiny captain cap waving with a steaming travel mug and water waves."
+    description: "Secondary sprite for SHIP/ferry rides: cheerful hoodie sloth in a captain cap waving with a travel mug."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   bus_metro_wait:
-    description: "Alert hoodie sloth checking his wristwatch while holding an SL commuter card."
+    description: "Fallback only when transit mode is unknown (do NOT use instead of bus_driver or metro_conductor)."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   hurry_catch:
-    description: "Energetic wide-eyed hoodie sloth jogging briskly with horizontal speed lines."
+    description: "Use ONLY when departure is imminent and hurry_catch is requested: hoodie sloth jogging briskly."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
   transit_chill:
-    description: "Relaxed smiling hoodie sloth in chunky over-ear headphones enjoying commute music."
+    description: "Fallback only when explicitly requested for long >20m waits on non-bus/non-ship rides."
     frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
 settings:
   - key: home_address
