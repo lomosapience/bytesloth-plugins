@@ -1062,14 +1062,14 @@ class Plugin(BasePlugin):
                 if already_idx is not None:
                     sub_action = {
                         "name": "remove_stop",
-                        "label": "✓ Added (Remove)",
-                        "style": "ghost",
+                        "label": "✓ Added",
+                        "style": "secondary",
                         "payload": {"window_index": sel_idx, "stop_index": already_idx},
                     }
                 else:
                     sub_action = {
                         "name": "add_stop",
-                        "label": "+ Add to Window",
+                        "label": "+ Add",
                         "style": "primary",
                         "payload": {
                             "window_index": sel_idx,
@@ -1137,7 +1137,7 @@ class Plugin(BasePlugin):
                         "actions": [
                             {
                                 "name": "remove_stop",
-                                "label": "<- Remove",
+                                "label": "Remove",
                                 "style": "ghost",
                                 "payload": {"window_index": idx, "stop_index": s_idx},
                             },
@@ -1181,7 +1181,7 @@ class Plugin(BasePlugin):
                 win_actions.append(
                     {
                         "name": "select_window",
-                        "label": "Select Target",
+                        "label": "Set Target",
                         "style": "primary",
                         "payload": {"window_index": idx},
                     }
@@ -1216,25 +1216,25 @@ class Plugin(BasePlugin):
                 "actions": [
                     {
                         "name": "add_window_preset",
-                        "label": "+ Morning (07:30-09:30)",
+                        "label": "+ Morning 07:30-09:30",
                         "style": "secondary",
                         "payload": {"preset": "morning"},
                     },
                     {
                         "name": "add_window_preset",
-                        "label": "+ Late Morning (09:00-10:30)",
+                        "label": "+ Late AM 09:00-10:30",
                         "style": "secondary",
                         "payload": {"preset": "late_morning"},
                     },
                     {
                         "name": "add_window_preset",
-                        "label": "+ Evening (16:30-18:30)",
+                        "label": "+ Evening 16:30-18:30",
                         "style": "secondary",
                         "payload": {"preset": "evening"},
                     },
                     {
                         "name": "add_window_preset",
-                        "label": "+ Weekend (10:00-13:00)",
+                        "label": "+ Weekend 10:00-13:00",
                         "style": "secondary",
                         "payload": {"preset": "weekend"},
                     },
