@@ -292,6 +292,9 @@ def test_direct_chat_registry_plugin_end_to_end_via_generic_runtime(tmp_path: Pa
         r_ui = client.get("/api/plugins/direct_chat/ui/index.html")
         assert r_ui.status_code == 200
         assert "Direct Chat with ByteSloth" in r_ui.text
+        assert 'type: "bytesloth:action",' in r_ui.text
+        assert 'action: "send_message",' in r_ui.text
+        assert 'type: "bytesloth:toast", pluginId: PLUGIN_ID, message' in r_ui.text
 
         r_act = client.post(
             "/api/plugins/direct_chat/action/send_message",
