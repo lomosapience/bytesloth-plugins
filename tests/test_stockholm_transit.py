@@ -29,6 +29,7 @@ SAMPLE_SITES = [
     {"id": 4031, "name": "Nacka strand", "lat": 59.3156, "lon": 18.1636},
     {"id": 4032, "name": "Nacka strand (sjövägen)", "lat": 59.3168, "lon": 18.1642},
     {"id": 4010, "name": "Cylindervägen", "lat": 59.3125, "lon": 18.1610},
+    {"id": 9999, "name": "Nacka strand Far Away Outlier", "lat": 59.3450, "lon": 18.1636},
     {"id": 9192, "name": "Slussen", "lat": 59.3195, "lon": 18.0721},
 ]
 
@@ -89,7 +90,7 @@ SAMPLE_DEPARTURES = {
 def test_address_nearby_stop_discovery_and_filtering() -> None:
     mod, _ = _load_plugin()
 
-    # Coords near Nacka strand with 800m walk radius finds Nacka strand pier + Cylindervägen, excludes Slussen (~5km)
+    # Coords near Nacka strand with 800m walk radius finds nearby stops AND strictly excludes 3km+ name outlier (9999)!
     found = mod.find_nearby_sites(
         SAMPLE_SITES,
         query="Nacka strand",
@@ -100,8 +101,16 @@ def test_address_nearby_stop_discovery_and_filtering() -> None:
     assert 4031 in ids
     assert 4032 in ids
     assert 4010 in ids
+    assert 9999 not in ids  # Far-away name match must NOT sneak past walk_radius_m!
     assert 9192 not in ids
     assert found[0]["distance_m"] < 200
+    assert found[0]["walk_minutes"] >= 1
+
+    # Route summary extraction groups modes, line numbers, and destinations cleanly
+    summary = mod.summarize_site_routes(SAMPLE_DEPARTURES)
+    assert summary["modes"] == ["SHIP", "BUS"]
+    assert "SHIP 80 (Nybroplan, Ropsten)" in summary["routes_text"]
+    assert "BUS 443 (Slussen)" in summary["routes_text"]
 
     # Parse departures at 09:10 with min_walk_time_min=5, SHIP only, line 80, dest Nybroplan
     now = datetime(2026, 12, 17, 9, 10, tzinfo=timezone.utc)
@@ -144,9 +153,21 @@ def test_schedule_windows_ui_actions_and_live_fetch(tmp_path: Path, monkeypatch)
     # 1. Onboarding via UI actions: discover nearby stops & add Nacka strand ferry 80
     monkeypatch.setattr(plugin, "_load_or_fetch_sites_sync", lambda s=None: SAMPLE_SITES)
     monkeypatch.setattr(plugin, "_geocode_address_sync", lambda q: (59.3150, 18.1630))
+    monkeypatch.setattr(
+        plugin,
+        "_fetch_site_routes_sync",
+        lambda sids, settings=None: {
+            int(sid): mod.summarize_site_routes(SAMPLE_DEPARTURES) for sid in sids
+        },
+    )
 
     res_search = plugin.handle_action("search_stops", {"query": "Nacka strand"}, thu_morning, settings)
     assert "Found 3 SL stop(s)" in res_search["message"]
+    stop_cards = [i for i in res_search["view"]["left_items"] if i["id"].startswith("site_")]
+    assert len(stop_cards) == 3
+    assert "min walk" in stop_cards[0]["time_label"]
+    assert "Routes: SHIP 80" in stop_cards[0]["meta"]
+    assert stop_cards[0]["input"]["value"] == "SHIP,BUS"
 
     res_add = plugin.handle_action(
         "add_stop",

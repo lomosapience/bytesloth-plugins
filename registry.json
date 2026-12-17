@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-17T15:54:44+00:00",
+  "updated_at": "2026-12-17T17:37:00+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -86,15 +86,15 @@
     {
       "id": "stockholm_transit",
       "name": "Stockholm SL Transit",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "min_core_version": "2.0.0",
       "description": "Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram) using the keyless Trafiklab SL Transport API. Features address-first nearby stop discovery, multi-stop mode/line/destination filters, walk-time cutoff, and personal commute schedules.",
       "priority": 88,
       "author": "lomosapience",
-      "changelog": "Initial v1.0.0 release with keyless SL Transport v1 API, address-first nearby stop discovery (Web UI + CLI wizard), multi-window commute schedules, mode/line/direction/destination filtering, walk-time cutoff, offline caching, and 4 animated 1-bit transit sloth sprites.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/stockholm_transit-1.0.0.zip",
-      "sha256": "e00f7cfc91edd7c03c64a05f22fe7bc236b61388dffe0e04678f2909c17c7f46",
-      "size_bytes": 34851,
+      "changelog": "Strictly enforce walk_radius_m when address coordinates resolve (no far-away outliers), display walking distance in minutes, and enrich discovered SL stops with live routes, destinations, and actual transport modes.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/stockholm_transit-1.1.0.zip",
+      "sha256": "3579c73d49f0df70193737e68170796828f0bf5431506238d6642e0b2cfbc1e2",
+      "size_bytes": 36248,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/stockholm_transit/sprites/ferry_commute/frame_0.png",
       "sprites": [
         "ferry_commute",

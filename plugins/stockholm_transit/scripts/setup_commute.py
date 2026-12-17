@@ -74,8 +74,10 @@ def main(argv: list[str] | None = None) -> int:
 
     print("\nNearby SL stops:")
     for idx, r in enumerate(results, start=1):
-        dist = f"{r['distance_m']}m" if r.get("distance_m") is not None else "name match"
-        print(f"  [{idx}] {r['site_name']} (site_id={r['site_id']}, {dist})")
+        walk_m = r.get("walk_minutes")
+        dist = f"~{walk_m} min walk ({r['distance_m']}m)" if walk_m is not None else "name match"
+        routes = f" | Routes: {r['routes_text']}" if r.get("routes_text") else ""
+        print(f"  [{idx}] {r['site_name']} (site_id={r['site_id']}, {dist}){routes}")
 
     picks_raw = input("\n2. Pick one or more stop numbers (comma-separated, e.g. 1,2): ").strip()
     selected_stops = []

@@ -19,6 +19,7 @@ Features:
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import logging
 import math
@@ -125,6 +126,66 @@ def compact_sites_payload(raw_sites: Any) -> list[dict[str, Any]]:
     return out
 
 
+def estimate_walk_minutes(distance_m: float | int) -> int:
+    """Convert straight-line meters to realistic urban walking minutes (~65 m/min effective pace)."""
+    return max(1, int(round(float(distance_m) / 65.0)))
+
+
+def summarize_site_routes(raw_json: Any, max_lines: int = 5) -> dict[str, Any]:
+    """Extract unique transport modes, line numbers, and destinations served at an SL stop."""
+    if not isinstance(raw_json, dict) or not isinstance(raw_json.get("departures"), list):
+        return {"modes": [], "routes": [], "routes_text": ""}
+
+    grouped: dict[tuple[str, str], list[str]] = {}
+    modes_seen: set[str] = set()
+
+    for dep in raw_json["departures"]:
+        if not isinstance(dep, dict):
+            continue
+        if str(dep.get("state") or "").strip().upper() == "CANCELLED":
+            continue
+        line_obj = dep.get("line") if isinstance(dep.get("line"), dict) else {}
+        mode = str(line_obj.get("transport_mode") or "").strip().upper()
+        designation = str(line_obj.get("designation") or line_obj.get("id") or "").strip()
+        if not mode or not designation:
+            continue
+        modes_seen.add(mode)
+        dest = _normalize_swedish(str(dep.get("destination") or dep.get("direction") or "").strip())
+        dests = grouped.setdefault((mode, designation), [])
+        if dest and dest not in dests:
+            dests.append(dest)
+
+    mode_order = {m: idx for idx, m in enumerate(VALID_MODES)}
+    sorted_keys = sorted(
+        grouped.keys(),
+        key=lambda k: (
+            mode_order.get(k[0], 99),
+            int(k[1]) if k[1].isdigit() else 99999,
+            k[1],
+        ),
+    )
+
+    routes: list[dict[str, Any]] = []
+    chunks: list[str] = []
+    for mode, line in sorted_keys:
+        dests = grouped[(mode, line)][:2]
+        routes.append({"mode": mode, "line": line, "destinations": dests})
+        if len(chunks) < max_lines:
+            dest_part = f" ({', '.join(dests)})" if dests else ""
+            chunks.append(f"{mode} {line}{dest_part}")
+
+    extra = len(sorted_keys) - max_lines
+    if extra > 0:
+        chunks.append(f"+{extra} more")
+
+    sorted_modes = sorted(modes_seen, key=lambda m: mode_order.get(m, 99))
+    return {
+        "modes": sorted_modes,
+        "routes": routes,
+        "routes_text": " · ".join(chunks),
+    }
+
+
 def find_nearby_sites(
     sites: list[dict[str, Any]],
     query: str = "",
@@ -132,7 +193,7 @@ def find_nearby_sites(
     walk_radius_m: float = 800.0,
     limit: int = 15,
 ) -> list[dict[str, Any]]:
-    """Find SL stops within `walk_radius_m` of `coords` and/or matching `query` by name."""
+    """Find SL stops strictly within `walk_radius_m` of `coords`, falling back to name search."""
     q_norm = _normalize_swedish(query).strip().lower()
     radius = max(100.0, float(walk_radius_m))
     matches: dict[int, dict[str, Any]] = {}
@@ -145,39 +206,43 @@ def find_nearby_sites(
                 continue
             dist = haversine_m(clat, clon, float(slat), float(slon))
             if dist <= radius:
+                dist_int = int(round(dist))
+                name_norm = _normalize_swedish(str(s.get("name") or "")).lower()
+                is_name_hit = bool(q_norm and not parse_coords_string(query) and q_norm in name_norm)
                 matches[int(s["id"])] = {
                     "site_id": int(s["id"]),
                     "site_name": str(s["name"]),
                     "lat": float(slat),
                     "lon": float(slon),
-                    "distance_m": int(round(dist)),
-                    "match_type": "nearby",
+                    "distance_m": dist_int,
+                    "walk_minutes": estimate_walk_minutes(dist_int),
+                    "match_type": "exact+nearby" if is_name_hit else "nearby",
                 }
 
-    if q_norm and not parse_coords_string(query):
+    # Only fall back to Stockholm-wide name matching when geocoding failed or zero stops were within walk_radius_m
+    if not matches and q_norm and not parse_coords_string(query):
         for s in sites:
             name_norm = _normalize_swedish(str(s.get("name") or "")).lower()
             if q_norm in name_norm:
                 sid = int(s["id"])
-                if sid in matches:
-                    matches[sid]["match_type"] = "exact+nearby"
-                    continue
                 dist_m: int | None = None
+                walk_min: int | None = None
                 if coords is not None and s.get("lat") is not None and s.get("lon") is not None:
                     dist_m = int(round(haversine_m(coords[0], coords[1], float(s["lat"]), float(s["lon"]))))
+                    walk_min = estimate_walk_minutes(dist_m)
                 matches[sid] = {
                     "site_id": sid,
                     "site_name": str(s["name"]),
                     "lat": s.get("lat"),
                     "lon": s.get("lon"),
                     "distance_m": dist_m,
+                    "walk_minutes": walk_min,
                     "match_type": "name",
                 }
 
     results = list(matches.values())
     results.sort(
         key=lambda r: (
-            0 if r["match_type"] == "exact+nearby" else (1 if r["distance_m"] is not None else 2),
             r["distance_m"] if r["distance_m"] is not None else 999999,
             r["site_name"].lower(),
         )
@@ -641,14 +706,45 @@ class Plugin(BasePlugin):
 
     # ---- Interactive Admin Dashboard (`ui_panel: two_column_tracker`) & Setup Helpers ----
 
+    def _fetch_site_routes_sync(
+        self, site_ids: list[int], settings: dict[str, Any] | None = None
+    ) -> dict[int, dict[str, Any]]:
+        """Concurrently fetch upcoming routes/modes for discovered stops (2h forecast window)."""
+        headers = self._request_headers(settings)
+        api_key = str((settings or {}).get("api_key") or "").strip()
+
+        def _one(sid: int) -> tuple[int, dict[str, Any]]:
+            url = SL_DEPARTURES_URL.format(site_id=int(sid))
+            params: dict[str, Any] = {"forecast": 120}
+            if api_key:
+                params["key"] = api_key
+            try:
+                with httpx.Client(headers=headers, follow_redirects=True) as client:
+                    resp = client.get(url, params=params, timeout=4.0)
+                    resp.raise_for_status()
+                    return sid, summarize_site_routes(resp.json())
+            except Exception as exc:
+                logger.debug("Route enrichment skipped for site %s: %s", sid, exc)
+                return sid, {"modes": [], "routes": [], "routes_text": ""}
+
+        out: dict[int, dict[str, Any]] = {}
+        ids_to_query = [int(s) for s in site_ids[:8]]
+        if not ids_to_query:
+            return out
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(ids_to_query))) as pool:
+            for sid, info in pool.map(_one, ids_to_query):
+                out[sid] = info
+        return out
+
     def discover_nearby_stops(
         self,
         query: str,
         settings: dict[str, Any] | None = None,
         sites_override: list[dict[str, Any]] | None = None,
         coords_override: tuple[float, float] | None = None,
+        enrich_routes: bool = True,
     ) -> dict[str, Any]:
-        """Address-first nearby SL stop discovery (usable from Web UI, API, or CLI)."""
+        """Address-first nearby SL stop discovery with live routes & walk minutes."""
         walk_radius_m = float((settings or {}).get("walk_radius_m", 800))
         sites = sites_override if sites_override is not None else self._load_or_fetch_sites_sync(settings)
         coords = coords_override if coords_override is not None else self._geocode_address_sync(query)
@@ -657,8 +753,18 @@ class Plugin(BasePlugin):
             query=query,
             coords=coords,
             walk_radius_m=walk_radius_m,
-            limit=15,
+            limit=12,
         )
+        if enrich_routes and results:
+            route_map = self._fetch_site_routes_sync(
+                [int(r["site_id"]) for r in results[:8]],
+                settings=settings,
+            )
+            for r in results:
+                info = route_map.get(int(r["site_id"])) or {}
+                r["modes"] = info.get("modes") or []
+                r["routes_text"] = info.get("routes_text") or ""
+
         cfg = self._load_config(settings)
         cfg["home_address"] = str(query or "").strip()
         if coords is not None:
@@ -722,22 +828,44 @@ class Plugin(BasePlugin):
             }
         ]
 
-        for r in (cfg.get("last_search_results") or [])[:15]:
+        for r in (cfg.get("last_search_results") or [])[:12]:
             sid = r.get("site_id")
             sname = str(r.get("site_name") or f"Site {sid}")
             dist = r.get("distance_m")
-            dist_lbl = f"{dist}m walk" if dist is not None else "name match"
+            walk_min = r.get("walk_minutes")
+            if walk_min is None and dist is not None:
+                walk_min = estimate_walk_minutes(dist)
+            walk_lbl = f"~{walk_min} min walk" if walk_min is not None else "name match"
+            modes = [m for m in (r.get("modes") or []) if m in VALID_MODES]
+            routes_text = str(r.get("routes_text") or "").strip()
+
+            tags = [{"text": m, "tone": "ok"} for m in modes[:4]]
+            tags.append({"text": f"ID {sid}", "tone": "muted"})
+
+            meta_bits: list[str] = []
+            if routes_text:
+                meta_bits.append(f"Routes: {routes_text}")
+            else:
+                meta_bits.append("Routes: no departures in next 2h (or enter modes manually)")
+            if dist is not None:
+                meta_bits.append(f"{dist}m")
+
+            default_modes = (
+                ",".join(modes)
+                if modes
+                else ("SHIP,BUS" if "strand" in sname.lower() or "kaj" in sname.lower() else "BUS,METRO")
+            )
             left_items.append(
                 {
                     "id": f"site_{sid}",
                     "title": sname,
-                    "time_label": dist_lbl,
-                    "meta": f"SL Site ID: {sid} · Enter modes (SHIP, BUS, METRO, TRAIN, TRAM)",
-                    "tags": [{"text": f"ID {sid}", "tone": "muted"}],
+                    "time_label": walk_lbl,
+                    "meta": " · ".join(meta_bits),
+                    "tags": tags,
                     "input": {
                         "key": "transport_modes",
                         "placeholder": "Modes e.g. SHIP or BUS,METRO",
-                        "value": "SHIP,BUS" if "strand" in sname.lower() or "kaj" in sname.lower() else "BUS,METRO",
+                        "value": default_modes,
                         "max_length": 40,
                     },
                     "actions": [
