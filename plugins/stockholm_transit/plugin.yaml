@@ -1,6 +1,6 @@
 id: stockholm_transit
 name: Stockholm SL Transit
-version: "1.1.0"
+version: "1.2.0"
 min_core_version: "2.0.0"
 description: >-
   Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram)
@@ -17,9 +17,10 @@ setup_guide: |
   python3 plugins/stockholm_transit/scripts/setup_commute.py
   ```
 changelog: >-
-  Strictly enforce walk_radius_m when address coordinates resolve (no far-away outliers),
-  display walking distance in minutes, and enrich discovered SL stops with live routes,
-  destinations, and actual transport modes.
+  Replaced manual transport-mode text inputs with clickable transport-type buttons
+  and per-route clickable cards (+ Add to Window) on every nearby SL stop, allowed
+  adding multiple routes from the same stop, and upgraded route enrichment to a shared
+  keep-alive HTTP client with automatic backfill for cached searches.
 enabled: true
 priority: 88
 ttl_seconds: 60

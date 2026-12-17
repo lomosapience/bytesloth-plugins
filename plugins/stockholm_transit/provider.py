@@ -131,12 +131,13 @@ def estimate_walk_minutes(distance_m: float | int) -> int:
     return max(1, int(round(float(distance_m) / 65.0)))
 
 
-def summarize_site_routes(raw_json: Any, max_lines: int = 5) -> dict[str, Any]:
-    """Extract unique transport modes, line numbers, and destinations served at an SL stop."""
+def summarize_site_routes(raw_json: Any, max_routes: int = 12) -> dict[str, Any]:
+    """Extract unique transport modes and directional routes `(mode, line, dir -> dest)` at an SL stop."""
     if not isinstance(raw_json, dict) or not isinstance(raw_json.get("departures"), list):
         return {"modes": [], "routes": [], "routes_text": ""}
 
-    grouped: dict[tuple[str, str], list[str]] = {}
+    # Group by (mode, line, direction_code) so each direction is its own 1-click route option
+    grouped: dict[tuple[str, str, int | None], list[str]] = {}
     modes_seen: set[str] = set()
 
     for dep in raw_json["departures"]:
@@ -150,8 +151,13 @@ def summarize_site_routes(raw_json: Any, max_lines: int = 5) -> dict[str, Any]:
         if not mode or not designation:
             continue
         modes_seen.add(mode)
+        raw_dir = dep.get("direction_code")
+        try:
+            dir_code: int | None = int(raw_dir) if raw_dir is not None else None
+        except (TypeError, ValueError):
+            dir_code = None
         dest = _normalize_swedish(str(dep.get("destination") or dep.get("direction") or "").strip())
-        dests = grouped.setdefault((mode, designation), [])
+        dests = grouped.setdefault((mode, designation, dir_code), [])
         if dest and dest not in dests:
             dests.append(dest)
 
@@ -162,21 +168,38 @@ def summarize_site_routes(raw_json: Any, max_lines: int = 5) -> dict[str, Any]:
             mode_order.get(k[0], 99),
             int(k[1]) if k[1].isdigit() else 99999,
             k[1],
+            k[2] if k[2] is not None else 99,
         ),
     )
 
     routes: list[dict[str, Any]] = []
-    chunks: list[str] = []
-    for mode, line in sorted_keys:
-        dests = grouped[(mode, line)][:2]
-        routes.append({"mode": mode, "line": line, "destinations": dests})
-        if len(chunks) < max_lines:
-            dest_part = f" ({', '.join(dests)})" if dests else ""
-            chunks.append(f"{mode} {line}{dest_part}")
+    # Also build compact summary grouped by (mode, line) for CLI/text display
+    by_line: dict[tuple[str, str], list[str]] = {}
+    for mode, line, dir_code in sorted_keys:
+        dests = grouped[(mode, line, dir_code)]
+        primary_dest = dests[0] if dests else ""
+        if len(routes) < max_routes:
+            routes.append(
+                {
+                    "mode": mode,
+                    "line": line,
+                    "direction_code": dir_code,
+                    "destination": primary_dest,
+                    "destinations": dests[:2],
+                }
+            )
+        line_dests = by_line.setdefault((mode, line), [])
+        for d in dests:
+            if d not in line_dests:
+                line_dests.append(d)
 
-    extra = len(sorted_keys) - max_lines
-    if extra > 0:
-        chunks.append(f"+{extra} more")
+    chunks: list[str] = []
+    for idx, ((mode, line), dests) in enumerate(by_line.items()):
+        if idx < 5:
+            dest_part = f" ({', '.join(dests[:2])})" if dests else ""
+            chunks.append(f"{mode} {line}{dest_part}")
+    if len(by_line) > 5:
+        chunks.append(f"+{len(by_line) - 5} more")
 
     sorted_modes = sorted(modes_seen, key=lambda m: mode_order.get(m, 99))
     return {
@@ -641,19 +664,35 @@ class Plugin(BasePlugin):
         poll_active = max(30, int(settings.get("poll_interval_active_sec", 60)))
 
         all_departures: list[dict[str, Any]] = []
+        raw_by_site: dict[int, Any] = {}
         async with httpx.AsyncClient(
             headers=self._request_headers(settings),
             follow_redirects=True,
         ) as client:
-            for stop_cfg in stops[:5]:
-                deps = await self._fetch_stop_departures(
-                    client,
-                    stop_cfg=stop_cfg,
-                    now=now,
-                    min_walk_time_min=min_walk,
-                    max_results=max_results,
-                    settings=settings,
-                )
+            for stop_cfg in stops[:10]:
+                sid = int(stop_cfg["site_id"])
+                if sid in raw_by_site:
+                    deps = parse_sl_departures(
+                        raw_by_site[sid],
+                        now=now,
+                        stop_cfg=stop_cfg,
+                        min_walk_time_min=min_walk,
+                        max_results=max_results,
+                    )
+                else:
+                    deps = await self._fetch_stop_departures(
+                        client,
+                        stop_cfg=stop_cfg,
+                        now=now,
+                        min_walk_time_min=min_walk,
+                        max_results=max_results,
+                        settings=settings,
+                    )
+                    modes = [str(m).strip().upper() for m in (stop_cfg.get("transport_modes") or []) if str(m).strip()]
+                    cache_key = f"{sid}:{','.join(sorted(modes))}"
+                    # Only share raw response across same-site entries if unfiltered by API transport param
+                    if len(modes) != 1 and cache_key in self._last_departures_cache:
+                        raw_by_site[sid] = self._last_departures_cache[cache_key]["raw"]
                 all_departures.extend(deps)
 
         all_departures.sort(key=lambda d: (d["minutes"], d["line"], d["destination"]))
@@ -709,31 +748,34 @@ class Plugin(BasePlugin):
     def _fetch_site_routes_sync(
         self, site_ids: list[int], settings: dict[str, Any] | None = None
     ) -> dict[int, dict[str, Any]]:
-        """Concurrently fetch upcoming routes/modes for discovered stops (2h forecast window)."""
+        """Concurrently fetch upcoming routes/modes using a shared keep-alive HTTP client."""
         headers = self._request_headers(settings)
         api_key = str((settings or {}).get("api_key") or "").strip()
-
-        def _one(sid: int) -> tuple[int, dict[str, Any]]:
-            url = SL_DEPARTURES_URL.format(site_id=int(sid))
-            params: dict[str, Any] = {"forecast": 120}
-            if api_key:
-                params["key"] = api_key
-            try:
-                with httpx.Client(headers=headers, follow_redirects=True) as client:
-                    resp = client.get(url, params=params, timeout=4.0)
-                    resp.raise_for_status()
-                    return sid, summarize_site_routes(resp.json())
-            except Exception as exc:
-                logger.debug("Route enrichment skipped for site %s: %s", sid, exc)
-                return sid, {"modes": [], "routes": [], "routes_text": ""}
+        ids_to_query = [int(s) for s in site_ids[:12]]
+        if not ids_to_query:
+            return {}
 
         out: dict[int, dict[str, Any]] = {}
-        ids_to_query = [int(s) for s in site_ids[:8]]
-        if not ids_to_query:
-            return out
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(ids_to_query))) as pool:
-            for sid, info in pool.map(_one, ids_to_query):
-                out[sid] = info
+        limits = httpx.Limits(max_connections=4, max_keepalive_connections=4)
+        with httpx.Client(headers=headers, follow_redirects=True, limits=limits, timeout=8.0) as client:
+            def _one(sid: int) -> tuple[int, dict[str, Any]]:
+                url = SL_DEPARTURES_URL.format(site_id=int(sid))
+                params: dict[str, Any] = {"forecast": 120}
+                if api_key:
+                    params["key"] = api_key
+                try:
+                    resp = client.get(url, params=params)
+                    resp.raise_for_status()
+                    info = summarize_site_routes(resp.json())
+                    info["routes_loaded"] = True
+                    return sid, info
+                except Exception as exc:
+                    logger.debug("Route enrichment skipped for site %s: %s", sid, exc)
+                    return sid, {"modes": [], "routes": [], "routes_text": "", "routes_loaded": False}
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(ids_to_query))) as pool:
+                for sid, info in pool.map(_one, ids_to_query):
+                    out[sid] = info
         return out
 
     def discover_nearby_stops(
@@ -757,13 +799,15 @@ class Plugin(BasePlugin):
         )
         if enrich_routes and results:
             route_map = self._fetch_site_routes_sync(
-                [int(r["site_id"]) for r in results[:8]],
+                [int(r["site_id"]) for r in results[:12]],
                 settings=settings,
             )
             for r in results:
                 info = route_map.get(int(r["site_id"])) or {}
                 r["modes"] = info.get("modes") or []
+                r["routes"] = info.get("routes") or []
                 r["routes_text"] = info.get("routes_text") or ""
+                r["routes_loaded"] = bool(info.get("routes_loaded", False))
 
         cfg = self._load_config(settings)
         cfg["home_address"] = str(query or "").strip()
@@ -775,6 +819,18 @@ class Plugin(BasePlugin):
         self._save_config(cfg, settings)
         return {"coords": coords, "results": results}
 
+    @staticmethod
+    def _stop_signature(stop: dict[str, Any]) -> tuple[Any, ...]:
+        sid = int(stop.get("site_id", -1))
+        modes = tuple(sorted(str(m).strip().upper() for m in (stop.get("transport_modes") or []) if str(m).strip()))
+        lines = tuple(sorted(str(x).strip().upper() for x in (stop.get("lines") or []) if str(x).strip()))
+        raw_dir = stop.get("direction_code")
+        try:
+            dcode = int(raw_dir) if raw_dir is not None and str(raw_dir).strip() != "" else None
+        except (TypeError, ValueError):
+            dcode = None
+        return (sid, modes, lines, dcode)
+
     def get_ui_state(self, now: datetime, settings: dict[str, Any]) -> dict[str, Any]:
         """Return generic declarative `two_column_tracker` JSON view for the SL Transit tab."""
         cfg = self._load_config(settings)
@@ -784,6 +840,31 @@ class Plugin(BasePlugin):
         total_stops = sum(len(w.get("stops") or []) for w in schedule)
         walk_radius_m = int(float(settings.get("walk_radius_m", 800)))
         min_walk = int(float(settings.get("min_walk_time_min", 5)))
+
+        # Auto-backfill live routes once for any cached pre-v1.2.0 search results
+        cached_results: list[dict[str, Any]] = cfg.get("last_search_results") or []
+        unloaded_ids = [
+            int(r["site_id"])
+            for r in cached_results[:12]
+            if r.get("site_id") is not None and not r.get("routes_loaded")
+        ]
+        if unloaded_ids:
+            try:
+                route_map = self._fetch_site_routes_sync(unloaded_ids, settings=settings)
+                changed = False
+                for r in cached_results:
+                    info = route_map.get(int(r.get("site_id", -1)))
+                    if info and info.get("routes_loaded"):
+                        r["modes"] = info.get("modes") or []
+                        r["routes"] = info.get("routes") or []
+                        r["routes_text"] = info.get("routes_text") or ""
+                        r["routes_loaded"] = True
+                        changed = True
+                if changed:
+                    cfg["last_search_results"] = cached_results
+                    self._save_config(cfg, settings)
+            except Exception as exc:
+                logger.debug("Auto route backfill skipped: %s", exc)
 
         if total_stops == 0:
             status_text = "No Stops Configured Yet"
@@ -798,16 +879,22 @@ class Plugin(BasePlugin):
             status_tone = "ok"
             badge = str(total_stops)
 
-        selected_win_name = str(schedule[sel_idx].get("name") or f"Window #{sel_idx + 1}")
+        selected_win = schedule[sel_idx]
+        selected_win_name = str(selected_win.get("name") or f"Window #{sel_idx + 1}")
+        existing_sig_to_idx: dict[tuple[Any, ...], int] = {
+            self._stop_signature(st): s_idx
+            for s_idx, st in enumerate(selected_win.get("stops") or [])
+            if isinstance(st, dict)
+        }
 
-        # Left Panel: Address/Area Search Card + Discovered Nearby SL Stops
+        # Left Panel: Address/Area Search Card + Clickable Nearby SL Stops & Route Cards
         left_items: list[dict[str, Any]] = [
             {
                 "id": "sl_stop_search",
                 "title": "Discover Nearby SL Stops",
                 "meta": (
-                    f"Enter a Stockholm address, area, or lat,lon (search radius: {walk_radius_m}m). "
-                    f"Adding stops targets window: {selected_win_name}."
+                    f"Enter a Stockholm address, area, or lat,lon (radius: {walk_radius_m}m). "
+                    f"Click any transport mode or route below to add it to: {selected_win_name}."
                 ),
                 "tags": [{"text": f"RADIUS {walk_radius_m}m", "tone": "muted"}],
                 "input": {
@@ -828,8 +915,8 @@ class Plugin(BasePlugin):
             }
         ]
 
-        for r in (cfg.get("last_search_results") or [])[:12]:
-            sid = r.get("site_id")
+        for r in cached_results[:12]:
+            sid = int(r["site_id"])
             sname = str(r.get("site_name") or f"Site {sid}")
             dist = r.get("distance_m")
             walk_min = r.get("walk_minutes")
@@ -837,52 +924,104 @@ class Plugin(BasePlugin):
                 walk_min = estimate_walk_minutes(dist)
             walk_lbl = f"~{walk_min} min walk" if walk_min is not None else "name match"
             modes = [m for m in (r.get("modes") or []) if m in VALID_MODES]
-            routes_text = str(r.get("routes_text") or "").strip()
+            routes = [rt for rt in (r.get("routes") or []) if isinstance(rt, dict)]
 
             tags = [{"text": m, "tone": "ok"} for m in modes[:4]]
             tags.append({"text": f"ID {sid}", "tone": "muted"})
 
             meta_bits: list[str] = []
-            if routes_text:
-                meta_bits.append(f"Routes: {routes_text}")
-            else:
-                meta_bits.append("Routes: no departures in next 2h (or enter modes manually)")
             if dist is not None:
-                meta_bits.append(f"{dist}m")
+                meta_bits.append(f"{dist}m away")
+            if routes:
+                meta_bits.append(f"{len(routes)} live route(s) below — click any to add")
+            elif r.get("routes_loaded"):
+                meta_bits.append("No departures in next 2h — pick a transport type button below")
+            else:
+                meta_bits.append("Click Search Nearby Stops to load live routes, or pick a mode below")
 
-            default_modes = (
-                ",".join(modes)
-                if modes
-                else ("SHIP,BUS" if "strand" in sname.lower() or "kaj" in sname.lower() else "BUS,METRO")
-            )
-            left_items.append(
-                {
-                    "id": f"site_{sid}",
-                    "title": sname,
-                    "time_label": walk_lbl,
-                    "meta": " · ".join(meta_bits),
-                    "tags": tags,
-                    "input": {
-                        "key": "transport_modes",
-                        "placeholder": "Modes e.g. SHIP or BUS,METRO",
-                        "value": default_modes,
-                        "max_length": 40,
-                    },
-                    "actions": [
+            # Clickable transport type buttons (zero text typing!)
+            mode_buttons_list = modes if modes else list(VALID_MODES)
+            card_actions: list[dict[str, Any]] = []
+            for mode in mode_buttons_list:
+                sig = (sid, (mode,), (), None)
+                if sig in existing_sig_to_idx:
+                    card_actions.append(
+                        {
+                            "name": "remove_stop",
+                            "label": f"✓ All {mode}",
+                            "style": "secondary",
+                            "payload": {"window_index": sel_idx, "stop_index": existing_sig_to_idx[sig]},
+                        }
+                    )
+                else:
+                    card_actions.append(
                         {
                             "name": "add_stop",
-                            "label": "+ Add to Window ->",
-                            "style": "primary",
-                            "include_input": True,
+                            "label": f"+ All {mode}",
+                            "style": "secondary" if routes else "primary",
                             "payload": {
                                 "window_index": sel_idx,
                                 "site_id": sid,
                                 "site_name": sname,
+                                "transport_modes": [mode],
                             },
                         }
-                    ],
-                }
-            )
+                    )
+
+            # Clickable per-route sub-rows right inside the stop card!
+            sub_items: list[dict[str, Any]] = []
+            for rt in routes[:10]:
+                rmode = str(rt.get("mode") or "").upper()
+                rline = str(rt.get("line") or "").strip()
+                rdest = str(rt.get("destination") or "").strip()
+                rdir = rt.get("direction_code")
+                other_dests = [d for d in (rt.get("destinations") or []) if d and d != rdest]
+                sig = (sid, (rmode,), (rline.upper(),), rdir)
+                already_idx = existing_sig_to_idx.get(sig)
+                title_str = f"{rmode} {rline}" + (f" -> {rdest}" if rdest else "")
+                meta_str = f"(also {', '.join(other_dests)})" if other_dests else ""
+                if already_idx is not None:
+                    sub_action = {
+                        "name": "remove_stop",
+                        "label": "✓ Added (Remove)",
+                        "style": "ghost",
+                        "payload": {"window_index": sel_idx, "stop_index": already_idx},
+                    }
+                else:
+                    sub_action = {
+                        "name": "add_stop",
+                        "label": "+ Add to Window",
+                        "style": "primary",
+                        "payload": {
+                            "window_index": sel_idx,
+                            "site_id": sid,
+                            "site_name": sname,
+                            "transport_modes": [rmode],
+                            "lines": [rline],
+                            "direction_code": rdir,
+                            "destination_filter": [rdest] if rdest else [],
+                        },
+                    }
+                sub_items.append(
+                    {
+                        "title": title_str,
+                        "meta": meta_str,
+                        "online": already_idx is not None,
+                        "actions": [sub_action],
+                    }
+                )
+
+            item_dict: dict[str, Any] = {
+                "id": f"site_{sid}",
+                "title": sname,
+                "time_label": walk_lbl,
+                "meta": " · ".join(meta_bits),
+                "tags": tags,
+                "actions": card_actions,
+            }
+            if sub_items:
+                item_dict["sub_items"] = sub_items
+            left_items.append(item_dict)
 
         # Right Panel: Schedule Windows + Configured Stops & Filters
         right_items: list[dict[str, Any]] = []
@@ -1082,27 +1221,57 @@ class Plugin(BasePlugin):
             widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", cfg.get("selected_window_index", 0)))))
             sid = int(payload["site_id"])
             sname = str(payload.get("site_name") or f"Site {sid}").strip()
-            raw_modes = str(payload.get("transport_modes") or "")
-            modes = [
-                m.strip().upper()
-                for m in re.split(r"[,;\s]+", raw_modes)
-                if m.strip().upper() in VALID_MODES
+
+            raw_modes = payload.get("transport_modes")
+            if isinstance(raw_modes, list):
+                modes = [str(m).strip().upper() for m in raw_modes if str(m).strip().upper() in VALID_MODES]
+            else:
+                modes = [
+                    m.strip().upper()
+                    for m in re.split(r"[,;\s]+", str(raw_modes or ""))
+                    if m.strip().upper() in VALID_MODES
+                ]
+
+            raw_lines = payload.get("lines")
+            if isinstance(raw_lines, list):
+                lines = [str(x).strip() for x in raw_lines if str(x).strip()]
+            else:
+                lines = [x.strip() for x in re.split(r"[,;\s]+", str(raw_lines or "")) if x.strip()]
+
+            raw_dests = payload.get("destination_filter")
+            if isinstance(raw_dests, list):
+                dests = [str(x).strip() for x in raw_dests if str(x).strip()]
+            else:
+                dests = [x.strip() for x in str(raw_dests or "").split(",") if x.strip()]
+
+            raw_dir = payload.get("direction_code")
+            try:
+                dir_code = int(raw_dir) if raw_dir is not None and str(raw_dir).strip() != "" else None
+            except (TypeError, ValueError):
+                dir_code = None
+
+            new_entry = {
+                "site_id": sid,
+                "site_name": sname,
+                "transport_modes": modes,
+                "lines": lines,
+                "direction_code": dir_code,
+                "destination_filter": dests,
+            }
+            new_sig = self._stop_signature(new_entry)
+            stops = [
+                s for s in (schedule[widx].get("stops") or [])
+                if self._stop_signature(s) != new_sig
             ]
-            stops = schedule[widx].setdefault("stops", [])
-            stops = [s for s in stops if int(s.get("site_id", -1)) != sid]
-            stops.append(
-                {
-                    "site_id": sid,
-                    "site_name": sname,
-                    "transport_modes": modes,
-                    "lines": [],
-                    "direction_code": None,
-                    "destination_filter": [],
-                }
-            )
+            stops.append(new_entry)
             schedule[widx]["stops"] = stops
             self._save_config(cfg, settings)
-            msg = f"Added {sname} ({', '.join(modes) or 'ALL'}) to {schedule[widx]['name']}"
+            route_desc = (
+                f"{'/'.join(modes)} {','.join(lines)}" + (f" -> {dests[0]}" if dests else "")
+                if lines
+                else (", ".join(modes) or "ALL")
+            )
+            msg = f"Added {sname} ({route_desc}) to {schedule[widx]['name']}"
 
         elif action == "remove_stop":
             widx = int(payload.get("window_index", 0))

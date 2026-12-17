@@ -150,14 +150,15 @@ def test_schedule_windows_ui_actions_and_live_fetch(tmp_path: Path, monkeypatch)
     # Saturday 09:10 (outside weekday schedule -> dormant, zero API calls!)
     sat_morning = datetime(2026, 12, 19, 9, 10)
 
-    # 1. Onboarding via UI actions: discover nearby stops & add Nacka strand ferry 80
+    # 1. Onboarding via UI actions: discover nearby stops & click routes directly (zero typing!)
     monkeypatch.setattr(plugin, "_load_or_fetch_sites_sync", lambda s=None: SAMPLE_SITES)
     monkeypatch.setattr(plugin, "_geocode_address_sync", lambda q: (59.3150, 18.1630))
     monkeypatch.setattr(
         plugin,
         "_fetch_site_routes_sync",
         lambda sids, settings=None: {
-            int(sid): mod.summarize_site_routes(SAMPLE_DEPARTURES) for sid in sids
+            int(sid): {**mod.summarize_site_routes(SAMPLE_DEPARTURES), "routes_loaded": True}
+            for sid in sids
         },
     )
 
@@ -166,23 +167,30 @@ def test_schedule_windows_ui_actions_and_live_fetch(tmp_path: Path, monkeypatch)
     stop_cards = [i for i in res_search["view"]["left_items"] if i["id"].startswith("site_")]
     assert len(stop_cards) == 3
     assert "min walk" in stop_cards[0]["time_label"]
-    assert "Routes: SHIP 80" in stop_cards[0]["meta"]
-    assert stop_cards[0]["input"]["value"] == "SHIP,BUS"
+    # Zero text input box on stop cards: clickable mode buttons + per-route clickable sub-rows!
+    assert "input" not in stop_cards[0]
+    mode_labels = [a["label"] for a in stop_cards[0]["actions"]]
+    assert "+ All SHIP" in mode_labels and "+ All BUS" in mode_labels
+    sub_titles = [s["title"] for s in stop_cards[0]["sub_items"]]
+    assert "SHIP 80 -> Nybroplan" in sub_titles
+    assert "SHIP 80 -> Ropsten" in sub_titles
+    assert "BUS 443 -> Slussen" in sub_titles
 
+    # Click "+ Add to Window" on SHIP 80 -> Nybroplan AND also BUS 443 -> Slussen from the SAME stop!
+    ship_sub = [s for s in stop_cards[0]["sub_items"] if s["title"] == "SHIP 80 -> Nybroplan"][0]
     res_add = plugin.handle_action(
         "add_stop",
-        {"window_index": 0, "site_id": 4032, "site_name": "Nacka strand", "transport_modes": "SHIP"},
+        ship_sub["actions"][0]["payload"],
         thu_morning,
         settings,
     )
     assert "Added Nacka strand" in res_add["message"]
-
-    plugin.handle_action(
-        "edit_stop_filters",
-        {"window_index": 0, "stop_index": 0, "filter_spec": "lines=80; dest=Nybroplan; dir=1"},
-        thu_morning,
-        settings,
-    )
+    # Clicking a second route on the same stop keeps BOTH routes!
+    bus_sub = [s for s in stop_cards[0]["sub_items"] if s["title"] == "BUS 443 -> Slussen"][0]
+    res_add2 = plugin.handle_action("add_stop", bus_sub["actions"][0]["payload"], thu_morning, settings)
+    assert len(plugin._load_config(settings)["schedule"][0]["stops"]) == 2
+    # Remove the BUS route so the remaining assertion checks pure SHIP 80 ferry behavior
+    plugin.handle_action("remove_stop", {"window_index": 0, "stop_index": 1}, thu_morning, settings)
 
     # 2. Outside commute window (Saturday) -> completely dormant without calling SL API
     api_called = False
