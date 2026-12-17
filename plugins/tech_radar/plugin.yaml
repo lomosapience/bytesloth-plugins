@@ -1,0 +1,111 @@
+id: tech_radar
+name: Breaking Tech & Security Radar
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: >-
+  High-signal radar that stays silent during routine tech chatter and only wakes
+  ByteSloth for genuinely huge breaking events: industry-wide critical 0-days/RCEs
+  (with optional CISA KEV cross-check) or major AI model releases, scored via HN
+  Algolia, official AI RSS feeds, The Hacker News, and optional LLM triage.
+changelog: >-
+  Initial v1.0.0 release with HN Algolia, official OpenAI/Google AI/Hugging Face RSS,
+  The Hacker News RSS, on-demand CISA KEV CVE verification, optional ByteSloth LLM
+  triage (score 1-10), embedded custom_page UI, and 4 animated 1-bit sprites.
+enabled: true
+priority: 87
+ttl_seconds: 1800
+ui_panel:
+  type: custom_page
+  tab_label: Tech Radar
+  entry: ui/index.html
+  height: 740
+  subtitle: "high-signal 0-day & major AI release detector"
+persona_hint: >-
+  You are ByteSloth reacting ONLY to massive, industry-shaking tech news — either
+  a drop-everything critical zero-day/RCE vulnerability or a historic AI model release.
+  Be sharp, witty, and concise. Stick strictly to the real headline, CVE/product, or
+  model name in the context — never invent version numbers or CVEs. Keep captions <= 70 plain ASCII chars.
+sprites:
+  zero_day_alarm:
+    description: "Intense wide-eyed hoodie sloth furiously typing on a laptop with sweat drops and a bold warning triangle."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  ai_breakthrough:
+    description: "Mind-blown starry-eyed hoodie sloth amazed under a glowing lightbulb and sparkles."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  radar_listening:
+    description: "Chill focused hoodie sloth in headphones holding coffee beside tiny radar/RSS signal arcs."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  patch_tuesday:
+    description: "Relieved proud hoodie sloth holding a wrench and giving a thumbs-up next to a checkmark badge."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+settings:
+  - key: poll_interval_sec
+    label: Poll Interval (seconds)
+    type: number
+    default: 1800
+    description: "How often to poll HN Algolia and RSS feeds (default: 1800s / 30 min)."
+  - key: cooldown_min
+    label: Alert Cooldown (minutes)
+    type: number
+    default: 120
+    description: "Minimum quiet period between breaking tech alerts to prevent spam."
+  - key: max_alerts_per_cycle
+    label: Max Alerts Per Cycle
+    type: number
+    default: 1
+    description: "Only surface the single biggest breaking story per poll cycle."
+  - key: hn_min_points_security
+    label: HN Min Points (Security)
+    type: number
+    default: 180
+    description: "Minimum Hacker News points for critical security/0-day stories."
+  - key: hn_min_points_ai
+    label: HN Min Points (AI)
+    type: number
+    default: 280
+    description: "Minimum Hacker News points for major AI breakthroughs/releases."
+  - key: security_keywords
+    label: Security Keywords
+    type: list
+    default:
+      - "cve-"
+      - "0-day"
+      - "zero-day"
+      - "rce"
+      - "shell"
+      - "patch now"
+      - "actively exploited"
+      - "supply chain"
+      - "critical vulnerability"
+    description: "Case-insensitive keywords identifying drop-everything security stories."
+  - key: ai_keywords
+    label: AI Keywords
+    type: list
+    default:
+      - "gpt-"
+      - "claude"
+      - "gemini"
+      - "gemma"
+      - "llama"
+      - "qwen"
+      - "deepseek"
+      - "open weights"
+      - "openai"
+      - "anthropic"
+      - "release"
+    description: "Case-insensitive keywords identifying major AI model releases."
+  - key: use_llm_triage
+    label: Use LLM Importance Triage
+    type: boolean
+    default: true
+    description: "Ask ByteSloth's configured Ollama/LLM chain to rate breaking candidates 1-10."
+  - key: llm_min_score
+    label: Minimum LLM Score (1-10)
+    type: number
+    default: 8
+    description: "Only wake ByteSloth when the LLM rates a story >= this score (default: 8/10)."
+  - key: event_display_minutes
+    label: Alert Duration (minutes)
+    type: number
+    default: 20
+    description: "How many minutes a breaking alert stays displayed on the e-ink screen."
