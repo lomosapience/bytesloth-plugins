@@ -106,7 +106,22 @@ def test_address_nearby_stop_discovery_and_filtering() -> None:
     assert found[0]["distance_m"] < 200
     assert found[0]["walk_minutes"] >= 1
 
-    # Route summary extraction groups modes, line numbers, and destinations cleanly
+    # Route summary extraction sorts alphanumeric lines naturally (25M, 26M BEFORE 443!) and keeps >10 routes
+    hub_departures = {
+        "departures": [
+            {"destination": f"Dest{i}", "direction_code": 1, "state": "EXPECTED", "line": {"designation": str(420 + i), "transport_mode": "BUS"}}
+            for i in range(15)
+        ]
+        + [
+            {"destination": "Saltsjöbaden", "direction_code": 1, "state": "EXPECTED", "line": {"designation": "25M", "transport_mode": "BUS"}},
+            {"destination": "Solsidans station", "direction_code": 1, "state": "EXPECTED", "line": {"designation": "26M", "transport_mode": "BUS"}},
+        ]
+    }
+    hub_summary = mod.summarize_site_routes(hub_departures)
+    assert len(hub_summary["routes"]) == 17
+    assert hub_summary["routes"][0]["line"] == "25M"
+    assert hub_summary["routes"][1]["line"] == "26M"
+
     summary = mod.summarize_site_routes(SAMPLE_DEPARTURES)
     assert summary["modes"] == ["SHIP", "BUS"]
     assert "SHIP 80 (Nybroplan, Ropsten)" in summary["routes_text"]
@@ -157,7 +172,11 @@ def test_schedule_windows_ui_actions_and_live_fetch(tmp_path: Path, monkeypatch)
         plugin,
         "_fetch_site_routes_sync",
         lambda sids, settings=None: {
-            int(sid): {**mod.summarize_site_routes(SAMPLE_DEPARTURES), "routes_loaded": True}
+            int(sid): {
+                **mod.summarize_site_routes(SAMPLE_DEPARTURES),
+                "routes_loaded": True,
+                "routes_schema": mod.ROUTES_SCHEMA_VERSION,
+            }
             for sid in sids
         },
     )

@@ -186,7 +186,18 @@ def estimate_walk_minutes(distance_m: float | int) -> int:
     return max(1, int(round(float(distance_m) / 65.0)))
 
 
-def summarize_site_routes(raw_json: Any, max_routes: int = 12) -> dict[str, Any]:
+ROUTES_SCHEMA_VERSION = 2
+
+
+def _line_sort_key(line: str) -> tuple[int, str]:
+    """Sort SL line numbers naturally: '25M' -> (25, 'M'), '428X' -> (428, 'X')."""
+    m = re.match(r"^(\d+)(.*)$", str(line or "").strip())
+    if m:
+        return (int(m.group(1)), m.group(2).upper())
+    return (99999, str(line or "").upper())
+
+
+def summarize_site_routes(raw_json: Any, max_routes: int = 30) -> dict[str, Any]:
     """Extract unique transport modes and directional routes `(mode, line, dir -> dest)` at an SL stop."""
     if not isinstance(raw_json, dict) or not isinstance(raw_json.get("departures"), list):
         return {"modes": [], "routes": [], "routes_text": ""}
@@ -221,8 +232,7 @@ def summarize_site_routes(raw_json: Any, max_routes: int = 12) -> dict[str, Any]
         grouped.keys(),
         key=lambda k: (
             mode_order.get(k[0], 99),
-            int(k[1]) if k[1].isdigit() else 99999,
-            k[1],
+            _line_sort_key(k[1]),
             k[2] if k[2] is not None else 99,
         ),
     )
@@ -823,10 +833,17 @@ class Plugin(BasePlugin):
                     resp.raise_for_status()
                     info = summarize_site_routes(resp.json())
                     info["routes_loaded"] = True
+                    info["routes_schema"] = ROUTES_SCHEMA_VERSION
                     return sid, info
                 except Exception as exc:
                     logger.debug("Route enrichment skipped for site %s: %s", sid, exc)
-                    return sid, {"modes": [], "routes": [], "routes_text": "", "routes_loaded": False}
+                    return sid, {
+                        "modes": [],
+                        "routes": [],
+                        "routes_text": "",
+                        "routes_loaded": False,
+                        "routes_schema": 0,
+                    }
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(ids_to_query))) as pool:
                 for sid, info in pool.map(_one, ids_to_query):
@@ -863,6 +880,7 @@ class Plugin(BasePlugin):
                 r["routes"] = info.get("routes") or []
                 r["routes_text"] = info.get("routes_text") or ""
                 r["routes_loaded"] = bool(info.get("routes_loaded", False))
+                r["routes_schema"] = int(info.get("routes_schema", 0))
 
         cfg = self._load_config(settings)
         cfg["home_address"] = str(query or "").strip()
@@ -896,12 +914,13 @@ class Plugin(BasePlugin):
         walk_radius_m = int(float(settings.get("walk_radius_m", 800)))
         min_walk = int(float(settings.get("min_walk_time_min", 5)))
 
-        # Auto-backfill live routes once for any cached pre-v1.2.0 search results
+        # Auto-backfill live routes once for any cached results missing the latest route schema
         cached_results: list[dict[str, Any]] = cfg.get("last_search_results") or []
         unloaded_ids = [
             int(r["site_id"])
             for r in cached_results[:12]
-            if r.get("site_id") is not None and not r.get("routes_loaded")
+            if r.get("site_id") is not None
+            and (not r.get("routes_loaded") or int(r.get("routes_schema", 0)) < ROUTES_SCHEMA_VERSION)
         ]
         if unloaded_ids:
             try:
@@ -914,6 +933,7 @@ class Plugin(BasePlugin):
                         r["routes"] = info.get("routes") or []
                         r["routes_text"] = info.get("routes_text") or ""
                         r["routes_loaded"] = True
+                        r["routes_schema"] = ROUTES_SCHEMA_VERSION
                         changed = True
                 if changed:
                     cfg["last_search_results"] = cached_results
@@ -1023,9 +1043,9 @@ class Plugin(BasePlugin):
                         }
                     )
 
-            # Clickable per-route sub-rows right inside the stop card!
+            # Clickable per-route sub-rows right inside the stop card (up to 30 routes for busy hubs)
             sub_items: list[dict[str, Any]] = []
-            for rt in routes[:10]:
+            for rt in routes[:30]:
                 rmode = str(rt.get("mode") or "").upper()
                 rline = str(rt.get("line") or "").strip()
                 rdest = str(rt.get("destination") or "").strip()
