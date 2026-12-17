@@ -1,28 +1,21 @@
 id: tech_radar
 name: Breaking Tech & Security Radar
-version: "1.0.0"
+version: "1.1.0"
 min_core_version: "2.0.0"
 description: >-
-  High-signal radar that stays silent during routine tech chatter and only wakes
-  ByteSloth for genuinely huge breaking events: industry-wide critical 0-days/RCEs
-  (with optional CISA KEV cross-check) or major AI model releases, scored via HN
-  Algolia, official AI RSS feeds, The Hacker News, and optional LLM triage.
+  High-signal tech & security radar with zero dashboard tab clutter. Wakes ByteSloth
+  for critical 0-days/RCEs (with CISA KEV cross-check) and major AI releases, plus
+  occasionally surfaces a random interesting top Hacker News tech story.
 changelog: >-
-  Initial v1.0.0 release with HN Algolia, official OpenAI/Google AI/Hugging Face RSS,
-  The Hacker News RSS, on-demand CISA KEV CVE verification, optional ByteSloth LLM
-  triage (score 1-10), embedded custom_page UI, and 4 animated 1-bit sprites.
+  Removed the extra Tech Radar dashboard tab/custom HTML page and added optional
+  random interesting HN front-page tech stories alongside critical 0-day and major
+  AI release alerts.
 enabled: true
 priority: 87
 ttl_seconds: 1800
-ui_panel:
-  type: custom_page
-  tab_label: Tech Radar
-  entry: ui/index.html
-  height: 740
-  subtitle: "high-signal 0-day & major AI release detector"
 persona_hint: >-
-  You are ByteSloth reacting ONLY to massive, industry-shaking tech news — either
-  a drop-everything critical zero-day/RCE vulnerability or a historic AI model release.
+  You are ByteSloth reacting to high-signal tech news — urgent critical zero-days/RCEs,
+  major AI model drops, or a random fascinating Hacker News engineering story.
   Be sharp, witty, and concise. Stick strictly to the real headline, CVE/product, or
   model name in the context — never invent version numbers or CVEs. Keep captions <= 70 plain ASCII chars.
 sprites:
@@ -64,6 +57,16 @@ settings:
     type: number
     default: 280
     description: "Minimum Hacker News points for major AI breakthroughs/releases."
+  - key: include_random_tech_news
+    label: Share Random Interesting Tech News
+    type: boolean
+    default: true
+    description: "When no 0-day or major AI release is breaking, occasionally pick a random top Hacker News tech story."
+  - key: hn_min_points_interesting
+    label: HN Min Points (Random Tech Story)
+    type: number
+    default: 200
+    description: "Minimum Hacker News points for random interesting tech stories."
   - key: security_keywords
     label: Security Keywords
     type: list

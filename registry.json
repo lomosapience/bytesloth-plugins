@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-17T20:13:12+00:00",
+  "updated_at": "2026-12-17T21:46:44+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -110,15 +110,15 @@
     {
       "id": "tech_radar",
       "name": "Breaking Tech & Security Radar",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "min_core_version": "2.0.0",
-      "description": "High-signal radar that stays silent during routine tech chatter and only wakes ByteSloth for genuinely huge breaking events: industry-wide critical 0-days/RCEs (with optional CISA KEV cross-check) or major AI model releases, scored via HN Algolia, official AI RSS feeds, The Hacker News, and optional LLM triage.",
+      "description": "High-signal tech & security radar with zero dashboard tab clutter. Wakes ByteSloth for critical 0-days/RCEs (with CISA KEV cross-check) and major AI releases, plus occasionally surfaces a random interesting top Hacker News tech story.",
       "priority": 87,
       "author": "lomosapience",
-      "changelog": "Initial v1.0.0 release with HN Algolia, official OpenAI/Google AI/Hugging Face RSS, The Hacker News RSS, on-demand CISA KEV CVE verification, optional ByteSloth LLM triage (score 1-10), embedded custom_page UI, and 4 animated 1-bit sprites.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/tech_radar-1.0.0.zip",
-      "sha256": "3a7a385484d3eaa9ab3331aa7b7e3a3fbf552aaa2f245e296541b6a6ffb0a620",
-      "size_bytes": 34443,
+      "changelog": "Removed the extra Tech Radar dashboard tab/custom HTML page and added optional random interesting HN front-page tech stories alongside critical 0-day and major AI release alerts.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/tech_radar-1.1.0.zip",
+      "sha256": "f08375f9edbb839378e8a251fec89da4dec1d5ba879a705500637ea87d1ae56d",
+      "size_bytes": 29459,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/tech_radar/sprites/zero_day_alarm/frame_0.png",
       "sprites": [
         "zero_day_alarm",

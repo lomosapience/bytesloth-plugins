@@ -47,12 +47,14 @@ def test_hn_and_rss_signal_filtering_and_cisa_kev() -> None:
         mod.DEFAULT_AI_KEYWORDS,
         min_points_security=180,
         min_points_ai=280,
+        include_random_tech=True,
+        min_points_interesting=200,
     )
-    ids = {c["id"] for c in cands}
-    assert "cve:CVE-2026-9001" in ids
-    assert "hn:104" in ids
-    assert "hn:101" not in ids
-    assert "hn:102" not in ids
+    by_id = {c["id"]: c for c in cands}
+    assert by_id["cve:CVE-2026-9001"]["category"] == "security"
+    assert by_id["hn:104"]["category"] == "ai"
+    assert by_id["hn:101"]["category"] == "tech"  # high-upvoted general tech story, NOT misclassified as AI!
+    assert "hn:102" not in by_id
 
     # RSS parsing: routine policy post ignored, major model release kept
     rss_xml = """<?xml version="1.0" encoding="UTF-8"?>
@@ -166,17 +168,9 @@ def test_tech_radar_llm_triage_quiet_mode_cooldown_and_ui(tmp_path: Path, monkey
     assert "CVE-2026-9001" in ctx.info_line
     assert len(ctx.info_line) <= 22
 
-    # 3. Verify custom_page UI + dismiss action silences alert cleanly
-    assert plugin.manifest.ui_panel is not None
-    assert plugin.manifest.ui_panel.type == "custom_page"
-    assert (PLUGIN_DIR / "ui" / "index.html").is_file()
-    view = plugin.get_ui_state(t0 + timedelta(minutes=12), cfg)
-    assert view["badge"] == "!1"
-    assert view["custom_data"]["active_event"]["id"] == "cve:CVE-2026-9001"
-
-    dismissed = plugin.handle_action("dismiss", {}, t0 + timedelta(minutes=13), cfg)
-    assert dismissed["view"]["custom_data"]["active_event"] is None
-    assert asyncio.run(plugin.fetch_context(t0 + timedelta(minutes=14), cfg)) is None
+    # 3. Verify NO extra custom_page tab exists on tech_radar
+    assert plugin.manifest.ui_panel is None
+    assert not (PLUGIN_DIR / "ui" / "index.html").exists()
 
     # 4. Another big story arrives within 120m cooldown -> suppressed (no spam!)
     batch = [
@@ -197,3 +191,27 @@ def test_tech_radar_llm_triage_quiet_mode_cooldown_and_ui(tmp_path: Path, monkey
     ]
     plugin._last_poll_at = None
     assert asyncio.run(plugin.fetch_context(t0 + timedelta(minutes=40), cfg)) is None
+
+    # 5. After 120m cooldown expires, a random interesting HN tech story surfaces with radar_listening!
+    batch = [
+        {
+            "id": "hn:777",
+            "category": "tech",
+            "source": "Hacker News",
+            "title": "How we cut Raspberry Pi boot time to 1.8 seconds",
+            "url": "https://example.com/pi-boot",
+            "published_at": (t0 + timedelta(minutes=150)).isoformat(),
+            "hn_points": 340,
+            "hn_comments": 120,
+            "cves": [],
+            "kev_verified": False,
+            "matched_keywords": ["hn_front_page"],
+            "official_ai_feed": False,
+        }
+    ]
+    plugin._last_poll_at = None
+    ctx_tech = asyncio.run(plugin.fetch_context(t0 + timedelta(minutes=150), cfg))
+    assert ctx_tech is not None
+    assert ctx_tech.badge == "TECH NEWS"
+    assert ctx_tech.preferred_emotion == "radar_listening"
+    assert "340p" in ctx_tech.info_line

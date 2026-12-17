@@ -19,6 +19,7 @@ import email.utils
 import hashlib
 import json
 import logging
+import random
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -220,8 +221,10 @@ def parse_hn_hits(
     ai_keywords: list[str],
     min_points_security: int = 180,
     min_points_ai: int = 280,
+    include_random_tech: bool = True,
+    min_points_interesting: int = 200,
 ) -> list[dict[str, Any]]:
-    """Extract high-signal security and AI candidates from HN Algolia front_page response."""
+    """Extract high-signal security/AI stories plus optional interesting HN front-page tech stories."""
     if not isinstance(raw_json, dict) or not isinstance(raw_json.get("hits"), list):
         return []
 
@@ -249,11 +252,20 @@ def parse_hn_hits(
             category = "security"
             matched = sec_hits or cves
         elif ai_hits and points >= int(min_points_ai):
-            # Guard against generic `"release"` matching non-AI software releases
             only_generic_release = set(ai_hits) <= {"release"}
             if not only_generic_release or any(tok in low for tok in STRONG_AI_BRAND_TOKENS):
                 category = "ai"
                 matched = ai_hits
+
+        if (
+            not category
+            and include_random_tech
+            and points >= int(min_points_interesting)
+            and not low.startswith("ask hn:")
+            and not low.startswith("who is hiring")
+        ):
+            category = "tech"
+            matched = ["hn_front_page"]
 
         if not category:
             continue
@@ -483,6 +495,8 @@ class Plugin(BasePlugin):
         ai_kw = _clean_keywords(settings.get("ai_keywords"), DEFAULT_AI_KEYWORDS)
         min_sec = int(settings.get("hn_min_points_security", 180))
         min_ai = int(settings.get("hn_min_points_ai", 280))
+        include_random = bool(settings.get("include_random_tech_news", True))
+        min_interesting = int(settings.get("hn_min_points_interesting", 200))
 
         candidates: list[dict[str, Any]] = []
 
@@ -493,7 +507,15 @@ class Plugin(BasePlugin):
             async def _get_hn():
                 resp = await client.get(HN_FRONT_PAGE_URL, timeout=HTTP_TIMEOUT)
                 resp.raise_for_status()
-                return parse_hn_hits(resp.json(), sec_kw, ai_kw, min_sec, min_ai)
+                return parse_hn_hits(
+                    resp.json(),
+                    sec_kw,
+                    ai_kw,
+                    min_sec,
+                    min_ai,
+                    include_random_tech=include_random,
+                    min_points_interesting=min_interesting,
+                )
 
             async def _get_rss(name: str, url: str, cat: str, kws: list[str]):
                 resp = await client.get(url, timeout=HTTP_TIMEOUT)
@@ -587,6 +609,7 @@ class Plugin(BasePlugin):
         min_ai = int(settings.get("hn_min_points_ai", 280))
         use_llm = bool(settings.get("use_llm_triage", True))
         min_score = max(1, min(10, int(settings.get("llm_min_score", 8))))
+        include_random = bool(settings.get("include_random_tech_news", True))
         cooldown_min = max(10.0, float(settings.get("cooldown_min", 120)))
         display_min = max(5.0, float(settings.get("event_display_minutes", 20)))
         max_alerts = max(1, int(settings.get("max_alerts_per_cycle", 1)))
@@ -598,10 +621,13 @@ class Plugin(BasePlugin):
         if not candidates:
             return True
 
-        for c in candidates:
+        breaking_candidates = [c for c in candidates if c.get("category") in {"security", "ai"}]
+        random_tech_candidates = [c for c in candidates if c.get("category") == "tech"]
+
+        for c in breaking_candidates:
             c["heuristic_score"] = compute_heuristic_score(c, min_sec, min_ai)
 
-        candidates.sort(
+        breaking_candidates.sort(
             key=lambda c: (
                 1 if c.get("kev_verified") else 0,
                 int(c.get("heuristic_score", 0)),
@@ -612,16 +638,13 @@ class Plugin(BasePlugin):
 
         seen_ids: list[str] = list(state.get("seen_ids") or [])
         seen_set = set(seen_ids)
-        unseen = [c for c in candidates if c["id"] not in seen_set]
+        unseen_breaking = [c for c in breaking_candidates if c["id"] not in seen_set]
+        unseen_tech = [c for c in random_tech_candidates if c["id"] not in seen_set]
 
-        # Triage only top 3 unseen candidates to stay super light on Pi & LLM quota
+        # Triage only top 3 unseen breaking candidates to stay light on Pi & LLM quota
         triaged_winners: list[dict[str, Any]] = []
-        for cand in unseen[:3]:
-            if use_llm:
-                llm_res = await self._triage_candidate_llm(cand, settings)
-            else:
-                llm_res = None
-
+        for cand in unseen_breaking[:3]:
+            llm_res = await self._triage_candidate_llm(cand, settings) if use_llm else None
             if llm_res is not None:
                 cand["score"] = llm_res["score"]
                 cand["category"] = llm_res["category"]
@@ -643,59 +666,53 @@ class Plugin(BasePlugin):
             if cand["score"] >= min_score:
                 triaged_winners.append(cand)
 
-        # Keep recent candidate snapshot for the Tech Radar custom UI tab
-        recent_map: dict[str, dict[str, Any]] = {
-            r["id"]: r for r in (state.get("recent_candidates") or []) if isinstance(r, dict) and r.get("id")
-        }
-        for c in candidates[:MAX_RECENT_CANDIDATES]:
-            if "score" not in c:
-                c["score"] = c["heuristic_score"]
-                c["short_headline"] = sanitize_caption(c["title"], max_length=60)
-                c["triage_reason"] = f"{c['source']} candidate"
-                c["triaged_by"] = "heuristic"
-            recent_map[c["id"]] = c
-        recent_sorted = sorted(
-            recent_map.values(),
-            key=lambda x: (int(x.get("score", 0)), int(x.get("hn_points", 0)), str(x.get("published_at", ""))),
-            reverse=True,
-        )[:MAX_RECENT_CANDIDATES]
-        state["recent_candidates"] = recent_sorted
+        last_alert_dt = _parse_iso(state.get("last_alert_at"))
+        cooldown_ok = (
+            last_alert_dt is None
+            or (now_utc - last_alert_dt).total_seconds() >= cooldown_min * 60.0
+        )
+
+        winner: dict[str, Any] | None = None
+        if triaged_winners and cooldown_ok:
+            triaged_winners.sort(
+                key=lambda c: (1 if c.get("kev_verified") else 0, int(c["score"]), int(c["hn_points"])),
+                reverse=True,
+            )
+            winner = triaged_winners[:max_alerts][0]
+        elif include_random and unseen_tech and cooldown_ok:
+            picked = random.choice(unseen_tech[:8])
+            picked["score"] = 7
+            picked["short_headline"] = sanitize_caption(picked["title"], max_length=60)
+            picked["triage_reason"] = "Top Hacker News front-page tech story"
+            picked["triaged_by"] = "hn_random"
+            seen_ids.append(picked["id"])
+            winner = picked
+
         state["seen_ids"] = seen_ids[-MAX_SEEN_IDS:]
 
-        if triaged_winners:
-            last_alert_dt = _parse_iso(state.get("last_alert_at"))
-            cooldown_ok = (
-                last_alert_dt is None
-                or (now_utc - last_alert_dt).total_seconds() >= cooldown_min * 60.0
-            )
-            if cooldown_ok:
-                triaged_winners.sort(
-                    key=lambda c: (1 if c.get("kev_verified") else 0, int(c["score"]), int(c["hn_points"])),
-                    reverse=True,
-                )
-                winner = triaged_winners[:max_alerts][0]
-                state["last_alert_at"] = now_utc.isoformat()
-                event = {
-                    "id": winner["id"],
-                    "category": winner["category"],
-                    "source": winner["source"],
-                    "title": winner["title"],
-                    "short_headline": winner["short_headline"],
-                    "url": winner.get("url", ""),
-                    "score": int(winner["score"]),
-                    "hn_points": int(winner.get("hn_points", 0)),
-                    "cves": winner.get("cves") or [],
-                    "kev_verified": bool(winner.get("kev_verified", False)),
-                    "triage_reason": winner.get("triage_reason", ""),
-                    "triaged_by": winner.get("triaged_by", "heuristic"),
-                    "created_at": now_utc.isoformat(),
-                    "expires_at": (now_utc + timedelta(minutes=display_min)).isoformat(),
-                    "acknowledged": False,
-                    "event_signature": f"tech:{winner['category']}:{winner['id']}",
-                }
-                state["active_event"] = event
-                hist = [event] + [h for h in (state.get("alert_history") or []) if h.get("id") != event["id"]]
-                state["alert_history"] = hist[:MAX_ALERT_HISTORY]
+        if winner is not None:
+            state["last_alert_at"] = now_utc.isoformat()
+            event = {
+                "id": winner["id"],
+                "category": winner["category"],
+                "source": winner["source"],
+                "title": winner["title"],
+                "short_headline": winner["short_headline"],
+                "url": winner.get("url", ""),
+                "score": int(winner["score"]),
+                "hn_points": int(winner.get("hn_points", 0)),
+                "cves": winner.get("cves") or [],
+                "kev_verified": bool(winner.get("kev_verified", False)),
+                "triage_reason": winner.get("triage_reason", ""),
+                "triaged_by": winner.get("triaged_by", "heuristic"),
+                "created_at": now_utc.isoformat(),
+                "expires_at": (now_utc + timedelta(minutes=display_min)).isoformat(),
+                "acknowledged": False,
+                "event_signature": f"tech:{winner['category']}:{winner['id']}",
+            }
+            state["active_event"] = event
+            hist = [event] + [h for h in (state.get("alert_history") or []) if h.get("id") != event["id"]]
+            state["alert_history"] = hist[:MAX_ALERT_HISTORY]
 
         return True
 
@@ -727,7 +744,7 @@ class Plugin(BasePlugin):
                 sanitize_caption(f"PATCH ALERT: {headline}", max_length=70),
                 sanitize_caption(f"0-day radar ({score}/10): {headline}", max_length=70),
             ]
-        else:
+        elif cat == "ai":
             badge = "AI DROP"
             emotion = "ai_breakthrough"
             if pts > 0:
@@ -738,6 +755,14 @@ class Plugin(BasePlugin):
             fallbacks = [
                 sanitize_caption(f"BIG AI DROP: {headline}", max_length=70),
                 sanitize_caption(f"New AI release ({score}/10): {headline}", max_length=70),
+            ]
+        else:
+            badge = "TECH NEWS"
+            emotion = "radar_listening"
+            info_raw = f"HN:{pts}p TECH" if pts > 0 else "TECH RADAR"
+            fallbacks = [
+                sanitize_caption(f"Tech read: {headline}", max_length=70),
+                sanitize_caption(f"Trending on HN: {headline}", max_length=70),
             ]
 
         return PluginContext(
@@ -784,108 +809,6 @@ class Plugin(BasePlugin):
         # Stay completely quiet (`None`) unless a genuine high-signal alert is active!
         return self._build_event_context(state.get("active_event") or {}, now_utc)
 
-    # ---- Embedded Custom Page UI (`ui/index.html`) & Action Bridge ----
-
-    @staticmethod
-    def _format_ago(ts_iso: str | None, now_utc: datetime) -> str:
-        dt = _parse_iso(ts_iso)
-        if dt is None:
-            return "never"
-        secs = max(0, int((now_utc - dt).total_seconds()))
-        if secs < 60:
-            return f"{secs}s ago"
-        mins = secs // 60
-        if mins < 60:
-            return f"{mins}m ago"
-        return f"{mins // 60}h {mins % 60}m ago"
-
-    def get_ui_state(self, now: datetime, settings: dict[str, Any]) -> dict[str, Any]:
-        now_utc = _to_utc(now)
-        state = self._load_state(settings)
-        active = state.get("active_event")
-        active_live = None
-        if isinstance(active, dict) and not active.get("acknowledged"):
-            exp = _parse_iso(active.get("expires_at"))
-            if exp and now_utc < exp:
-                active_live = active
-
-        recent = state.get("recent_candidates") or []
-        history = state.get("alert_history") or []
-        seen_set = set(state.get("seen_ids") or [])
-        min_score = int(settings.get("llm_min_score", 8))
-
-        if active_live:
-            cat = str(active_live.get("category") or "ai").upper()
-            status_text = f"ACTIVE {cat} ALERT ({active_live.get('score', min_score)}/10)"
-            status_tone = "warn"
-            badge = "!1"
-        else:
-            status_text = f"Quiet · Signal Bar >= {min_score}/10"
-            status_tone = "ok"
-            badge = str(len(history)) if history else "0"
-
-        return {
-            "badge": badge,
-            "status_text": status_text,
-            "status_tone": status_tone,
-            "meta": [
-                {"label": "Poll", "value": f"{int(settings.get('poll_interval_sec', 1800)) // 60}m"},
-                {"label": "Cooldown", "value": f"{int(settings.get('cooldown_min', 120))}m"},
-                {"label": "HN Sec / AI", "value": f"{int(settings.get('hn_min_points_security', 180))} / {int(settings.get('hn_min_points_ai', 280))} pts"},
-                {"label": "LLM Triage", "value": f"ON (>={min_score}/10)" if settings.get("use_llm_triage", True) else "Heuristic"},
-                {"label": "Last Scan", "value": self._format_ago(state.get("last_checked_at"), now_utc)},
-            ],
-            "custom_data": {
-                "active_event": active_live,
-                "min_score": min_score,
-                "recent_candidates": [
-                    {**c, "is_seen": c.get("id") in seen_set} for c in recent
-                ],
-                "alert_history": history,
-            },
-        }
-
-    def handle_action(
-        self,
-        action: str,
-        payload: dict[str, Any],
-        now: datetime,
-        settings: dict[str, Any],
-    ) -> dict[str, Any]:
-        now_utc = _to_utc(now)
-        state = self._load_state(settings)
-
-        if action == "dismiss":
-            ev = state.get("active_event")
-            if isinstance(ev, dict):
-                ev["acknowledged"] = True
-                self._save_state(state, settings)
-            msg = "Breaking tech alert dismissed"
-        elif action == "mark_seen":
-            sid = str(payload.get("story_id") or "").strip()
-            if sid:
-                seen = list(state.get("seen_ids") or [])
-                if sid not in seen:
-                    seen.append(sid)
-                state["seen_ids"] = seen[-MAX_SEEN_IDS:]
-                ev = state.get("active_event")
-                if isinstance(ev, dict) and ev.get("id") == sid:
-                    ev["acknowledged"] = True
-                self._save_state(state, settings)
-            msg = "Story marked as seen"
-        elif action == "clear_cooldown":
-            state["last_alert_at"] = None
-            self._last_poll_at = None
-            self._save_state(state, settings)
-            msg = "Cooldown cleared; next poll will re-check feeds"
-        else:
-            raise ValueError(f"Unknown tech_radar action: {action!r}")
-
-        return {
-            "message": msg,
-            "view": self.get_ui_state(now_utc, settings),
-        }
-
     def get_preview_scenarios(self) -> list[Scenario]:
         return [
             Scenario(
@@ -912,6 +835,19 @@ class Plugin(BasePlugin):
                     preferred_emotion="ai_breakthrough",
                     info_line="AI HN:620p 9/10",
                     fallback_captions=["HUGE AI DROP! New open-weights frontier model just landed!"],
+                ),
+            ),
+            Scenario(
+                id="tech_random_story",
+                label="Tech: Cool HN Read",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="TECH NEWS",
+                    summary="Trending on Hacker News (340 pts): How we cut Raspberry Pi boot time to 1.8 seconds.",
+                    details="Interesting front-page engineering story from Hacker News.",
+                    preferred_emotion="radar_listening",
+                    info_line="HN:340p TECH",
+                    fallback_captions=["Tech read: Cutting Raspberry Pi boot time to 1.8s!"],
                 ),
             ),
             Scenario(
