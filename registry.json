@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-17T22:02:35+00:00",
+  "updated_at": "2026-12-17T23:16:33+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -21,6 +21,26 @@
         "hurry",
         "focus",
         "travel"
+      ]
+    },
+    {
+      "id": "direct_chat",
+      "name": "Direct Chat",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional outbound long-polling Telegram Bot). Updates the 250x122 e-ink screen immediately and feeds conversation feedback directly into Soul memories and Evolution.",
+      "priority": 95,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release with channel-agnostic DirectChatService, WebAdminChannel (`POST /api/chat` & `GET /api/chat/history`), zero-dependency outbound TelegramChannel, rotating JSONL history, immediate e-ink reply overlay, Soul memory & Evolution signal integration, embedded Direct Chat UI panel, and 4 animated 1-bit chat sprites.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.0.0.zip",
+      "sha256": "cc9d0da0839830fca5f33ab08bc295ade80000a9e05c1fc495233262bbbcb50e",
+      "size_bytes": 44944,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/direct_chat/sprites/chatting/frame_0.png",
+      "sprites": [
+        "chatting",
+        "listening",
+        "thinking",
+        "grateful"
       ]
     },
     {

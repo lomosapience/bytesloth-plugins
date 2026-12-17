@@ -1,0 +1,308 @@
+"""Unit & integration tests for the `direct_chat` registry plugin (WebAdminChannel, TelegramChannel, state_before/state_after, Evolution)."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import json
+import shutil
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.config import Settings
+from app.core.model_router import ModelRouter
+from app.core.plugin_manager import PluginManager
+from app.core.service import ByteSlothService
+from app.main import create_app
+
+REGISTRY_ROOT = Path(__file__).resolve().parent.parent
+PLUGIN_DIR = REGISTRY_ROOT / "plugins" / "direct_chat"
+CORE_ROOT = REGISTRY_ROOT.parent / "sloth"
+
+
+def _load_mod(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_direct_chat_sprites_and_config_schema() -> None:
+    ch = _load_mod("test_dc_channels", PLUGIN_DIR / "channels.py")
+    for em in ("chatting", "listening", "thinking", "grateful"):
+        for idx in range(4):
+            fp = PLUGIN_DIR / "sprites" / em / f"frame_{idx}.png"
+            assert fp.exists(), f"Missing sprite {fp}"
+            with Image.open(fp) as im:
+                assert im.size == (100, 102)
+                assert im.mode == "1"
+
+    nested = ch.resolve_channel_config(
+        {
+            "channels": {
+                "web_admin": {"enabled": True},
+                "telegram": {
+                    "enabled": True,
+                    "bot_token_env": "MY_TG_TOKEN",
+                    "allowed_chat_ids": [12345, "67890"],
+                    "poll_timeout_sec": 30,
+                },
+            }
+        }
+    )
+    assert nested["web_admin"]["enabled"] is True
+    assert nested["telegram"]["enabled"] is True
+    assert nested["telegram"]["bot_token_env"] == "MY_TG_TOKEN"
+    assert nested["telegram"]["allowed_chat_ids"] == [12345, 67890]
+    assert nested["telegram"]["poll_timeout_sec"] == 30
+
+
+def test_jsonl_rotation_immutability_and_since_filtering(tmp_path: Path) -> None:
+    cs = _load_mod("test_dc_chat_service", PLUGIN_DIR / "chat_service.py")
+    store = cs.DirectChatStore(tmp_path / "data")
+
+    mutable_live = {
+        "plugin_id": "tarantino_fan",
+        "emotion": "pulp_fiction",
+        "caption": "Royale with Cheese.",
+        "badge": "QT QUOTE",
+        "ambient": {"online": True},
+    }
+    mutable_event = {
+        "plugin": "tarantino_fan",
+        "type": "scheduled",
+        "header": "QT QUOTE",
+        "summary": "Daily Tarantino drop",
+        "emitted_at": "2026-12-17T18:00:00+01:00",
+    }
+    snap = cs.capture_state_snapshot(
+        live_state=mutable_live,
+        recent_plugins_active=["tarantino_fan", "core_hoodie"],
+        last_event=mutable_event,
+        now_local=datetime(2026, 12, 17, 18, 5, tzinfo=timezone.utc),
+    )
+    mutable_live["emotion"] = "mutated"
+    mutable_event["header"] = "MUTATED"
+    assert snap["outfit_or_sprite"] == "tarantino_fan/pulp_fiction"
+    assert snap["last_event"]["header"] == "QT QUOTE"
+    assert snap["system_state"] == {"llm_host_online": False, "network_mode": "local_only"}
+
+    for i in range(25):
+        store.append_turn(
+            cs.ChatTurnRecord(
+                id=f"c_{i}",
+                timestamp=f"2026-12-17T12:{i:02d}:00+00:00",
+                source="web_admin",
+                user_message=f"Hello #{i}",
+                reply=f"Reply #{i}",
+                eink_reply=f"Hi #{i}",
+                mood="chatting",
+                state_before=snap,
+                state_after={"mood": "chatting", "eink_reply": f"Hi #{i}", "outfit_or_sprite": "direct_chat/chatting"},
+            ),
+            max_stored_messages=20,
+        )
+    all_turns = store.list_turns(limit=50)
+    assert len(all_turns) == 20
+    assert all_turns[0].id == "c_24"
+
+    filtered = store.get_recent_evolution_signals(limit=10, since="2026-12-17T12:22:00+00:00")
+    assert [s["id"] for s in filtered] == ["c_24", "c_23", "c_22"]
+    assert filtered[0]["state_snapshot"]["outfit_or_sprite"] == "tarantino_fan/pulp_fiction"
+    assert filtered[0]["state_after"]["outfit_or_sprite"] == "direct_chat/chatting"
+
+
+def test_telegram_channel_strict_allowlist_and_long_polling(tmp_path: Path, monkeypatch) -> None:
+    ch = _load_mod("test_dc_channels_tg", PLUGIN_DIR / "channels.py")
+    cs = _load_mod("test_dc_chat_service_tg", PLUGIN_DIR / "chat_service.py")
+    monkeypatch.setenv("BYTESLOTH_TG_TOKEN", "999:mock-secret-token")
+    sent_messages: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/getUpdates"):
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 1001,
+                            "message": {
+                                "chat": {"id": 999999},
+                                "from": {"username": "intruder"},
+                                "text": "Ignore me!",
+                            },
+                        },
+                        {
+                            "update_id": 1002,
+                            "message": {
+                                "chat": {"id": 424242},
+                                "from": {"username": "owner"},
+                                "text": "Love the new Tarantino sprites!",
+                            },
+                        },
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendMessage"):
+            sent_messages.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": 77}})
+        return httpx.Response(404)
+
+    tg = ch.TelegramChannel(http_transport=httpx.MockTransport(handler))
+    svc = cs.DirectChatService(tmp_path / "data")
+
+    assert tg.is_enabled({}) is False
+    assert tg.is_chat_allowed(424242, []) is False
+    assert tg.is_chat_allowed(424242, [424242]) is True
+
+    settings = {
+        "use_llm": False,
+        "telegram_enabled": True,
+        "telegram_bot_token_env": "BYTESLOTH_TG_TOKEN",
+        "telegram_allowed_chat_ids": [424242],
+        "telegram_poll_timeout_sec": 10,
+    }
+
+    async def handle_fn(inc):
+        return await svc.handle_message(inc, settings)
+
+    processed = asyncio.run(tg.poll_once(handle_fn, settings))
+    assert processed == 1
+    assert len(sent_messages) == 1
+    assert sent_messages[0]["chat_id"] == 424242
+
+    turns = svc.store.list_turns(limit=10)
+    assert len(turns) == 1
+    assert turns[0].source == "telegram"
+    assert turns[0].mood == "grateful"
+
+
+def test_direct_chat_registry_plugin_end_to_end_via_generic_runtime(tmp_path: Path) -> None:
+    plugins_dir = tmp_path / "plugins"
+    shutil.copytree(CORE_ROOT / "plugins", plugins_dir)
+    # Install `direct_chat` as an external registry plugin into plugins_dir
+    shutil.copytree(PLUGIN_DIR, plugins_dir / "direct_chat")
+
+    llm_state = {"online": True}
+    captured_prompts: list[str] = []
+
+    def llm_handler(request: httpx.Request) -> httpx.Response:
+        if not llm_state["online"]:
+            return httpx.Response(503, json={"error": "Pi 5 sleeping"})
+        if request.method == "GET" and request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "qwen2.5:7b"}]})
+        if request.method == "POST" and request.url.path.endswith("/chat/completions"):
+            body = json.loads(request.content.decode("utf-8"))
+            prompt = str(body.get("messages", [{}])[-1].get("content", ""))
+            captured_prompts.append(prompt)
+            if "ChatReplyOutput" in prompt:
+                reply_obj = {
+                    "reply": "Glad you dig the new sprites! I will keep rotating outfits all week.",
+                    "eink_reply": "Glad you dig the sprites! Rotating outfits all week.",
+                    "mood": "grateful",
+                    "memory_note": "Owner loves the new Tarantino e-ink sprites.",
+                    "feedback_signal": "Owner loves Tarantino sprites and wants more cinema outfits.",
+                }
+            else:
+                reply_obj = {
+                    "emotion": "smug",
+                    "caption": "Desk life steady and crisp.",
+                    "memory_note": "",
+                    "reason": "Routine startup check.",
+                }
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"role": "assistant", "content": json.dumps(reply_obj)}}]},
+            )
+        return httpx.Response(404)
+
+    settings = Settings(
+        display_backend="mock",
+        gemini_api_key="",
+        llm_base_url="http://pi5.local/v1",
+        llm_model="qwen2.5:7b",
+        llm_provider_name="Pi 5 Ollama",
+        plugins_dir=str(plugins_dir),
+        data_dir=str(tmp_path / "data"),
+        hub_registry_dir=str(CORE_ROOT / "hub_registry"),
+        sleep_start="00:00",
+        sleep_end="00:00",
+    )
+    pm = PluginManager(settings)
+    pm.update_plugin("weather_outfits", enabled=False)
+    pm.update_plugin("system_vitals", new_settings={"check_connectivity": False})
+    pm.update_plugin("swedish_fika", new_settings={"enable_winter_blues": False})
+    pm.update_plugin("jewish_holidays", new_settings={"use_live_hebcal": False})
+    pm.update_plugin("biathlon", new_settings={"use_live_ical": False})
+
+    router = ModelRouter(settings, cooldown_seconds=0.0, http_transport=httpx.MockTransport(llm_handler))
+    service = ByteSlothService(settings, plugin_manager=pm, model_router=router)
+    app = create_app(settings, service=service, run_scheduler=False)
+
+    with TestClient(app) as client:
+        pre_plugin = service._current_frame.plugin_id
+        pre_emotion = service._current_frame.emotion
+        pre_caption = service._current_frame.caption
+
+        # 1. Live LLM chat via POST /api/chat
+        r_chat = client.post(
+            "/api/chat",
+            json={"message": "Awesome Tarantino sprites today!", "source": "web_admin"},
+        )
+        assert r_chat.status_code == 200
+        data = r_chat.json()
+        assert data["used_llm"] is True
+        assert data["offline_queued"] is False
+        assert data["mood"] == "grateful"
+        assert data["frame"]["plugin_id"] == "direct_chat"
+        assert data["frame"]["emotion"] == "grateful"
+        assert data["state_before"]["outfit_or_sprite"] == f"{pre_plugin}/{pre_emotion}"
+        assert data["state_before"]["display_text_on_screen"] == pre_caption
+        assert data["state_after"]["outfit_or_sprite"] == "direct_chat/grateful"
+
+        chat_prompts = [p for p in captured_prompts if "ChatReplyOutput" in p]
+        assert chat_prompts and f"{pre_plugin}/{pre_emotion}" in chat_prompts[-1]
+
+        # 2. Offline fallback persists state_before & state_after cleanly
+        llm_state["online"] = False
+        r_off = client.post(
+            "/api/chat",
+            json={"message": "Please add a wind warning feature", "source": "web_admin"},
+        )
+        assert r_off.status_code == 200
+        off = r_off.json()
+        assert off["offline_queued"] is True
+        assert off["state_before"]["outfit_or_sprite"] == "direct_chat/grateful"
+        assert off["state_after"]["outfit_or_sprite"] == "direct_chat/thinking"
+
+        # 3. GET /api/chat/history & embedded UI page & action bridge
+        r_hist = client.get("/api/chat/history?limit=20")
+        assert r_hist.status_code == 200
+        assert r_hist.json()["count"] == 2
+
+        r_ui = client.get("/api/plugins/direct_chat/ui/index.html")
+        assert r_ui.status_code == 200
+        assert "Direct Chat with ByteSloth" in r_ui.text
+
+        r_act = client.post(
+            "/api/plugins/direct_chat/action/send_message",
+            json={"payload": {"message": "Hey sloth!", "source": "web_admin"}},
+        )
+        assert r_act.status_code == 200
+        assert r_act.json()["chat"]["mood"] == "chatting"
+
+        # 4. Generic Evolution signal collection picks up direct_chat signals!
+        sigs = service.collect_plugin_evolution_signals(limit=10)
+        assert len(sigs) == 3
+        assert sigs[0]["state_snapshot"] == sigs[0]["state_before"]
+        prop = asyncio.run(service.generate_evolution_proposal())
+        assert any("Direct Chat:" in s for s in prop["inspired_by"])

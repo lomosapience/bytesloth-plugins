@@ -1,0 +1,95 @@
+id: direct_chat
+name: Direct Chat
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: >-
+  Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional
+  outbound long-polling Telegram Bot). Updates the 250x122 e-ink screen immediately
+  and feeds conversation feedback directly into Soul memories and Evolution.
+setup_guide: |
+  1. Open the **Direct Chat** tab in the Admin Dashboard (or `POST /api/chat`) to talk directly to ByteSloth.
+  2. Optional Telegram Bot (outbound long-polling, zero open ports): set `BYTESLOTH_TG_TOKEN` in your Pi `.env`, add your numeric Telegram `chat_id` to **Allowed Telegram Chat IDs**, and toggle **Enable Telegram Bot** on.
+changelog: >-
+  Initial v1.0.0 release with channel-agnostic DirectChatService, WebAdminChannel
+  (`POST /api/chat` & `GET /api/chat/history`), zero-dependency outbound TelegramChannel,
+  rotating JSONL history, immediate e-ink reply overlay, Soul memory & Evolution signal
+  integration, embedded Direct Chat UI panel, and 4 animated 1-bit chat sprites.
+enabled: true
+priority: 95
+ttl_seconds: 15
+persona_hint: >-
+  You are ByteSloth replying directly in real time to your owner via Direct Chat.
+  Keep your full reply warm, witty, concise, and self-aware of your current outfit/state,
+  and craft a super crisp `eink_reply` (<= 70 plain ASCII chars, no emojis) for your
+  250x122 1-bit e-ink display. Choose the exact matching sprite emotion (`chatting`,
+  `listening`, `thinking`, or `grateful`).
+ui_panel:
+  type: custom_page
+  tab_label: Direct Chat
+  subtitle: Two-way real-time chat with ByteSloth (Web Admin + optional outbound Telegram)
+  entry: ui/index.html
+  height: 760
+sprites:
+  chatting:
+    description: "Friendly cyber-sloth wearing a headset with boom mic waving warmly with a speech bubble on visor."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  listening:
+    description: "Attentive cyber-sloth cupping a paw behind his ear with sound-wave icon on visor."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  thinking:
+    description: "Curious cyber-sloth resting chin on paw with floating thought bubbles and gear icon on visor."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  grateful:
+    description: "Warmly smiling cyber-sloth giving a big thumbs-up with sparkles and pixel heart on visor."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+settings:
+  - key: use_llm
+    label: Use Active LLM (Pi 5 / Model Chain)
+    type: boolean
+    default: true
+    description: "Use your configured Priority Model Chain for chat replies; falls back gracefully offline."
+  - key: max_history_context
+    label: Short-Term LLM History Messages
+    type: number
+    default: 6
+    description: "Recent dialog turns included in each LLM prompt for conversational continuity."
+  - key: max_stored_messages
+    label: Max Stored Messages (JSONL Rotation)
+    type: number
+    default: 500
+    description: "Automatically prune older messages beyond this limit to protect Pi microSD space."
+  - key: eink_display_duration_min
+    label: E-Ink Reply Overlay Duration (minutes)
+    type: number
+    default: 15
+    description: "How long ByteSloth keeps your chat reply on the 250x122 e-ink screen before returning to normal schedule."
+  - key: eink_max_chars
+    label: E-Ink Reply Max Characters
+    type: number
+    default: 70
+    description: "Strict plain-ASCII character limit for crisp 1-bit e-ink rendering."
+  - key: web_admin_enabled
+    label: Enable Web Admin Channel
+    type: boolean
+    default: true
+    description: "Allow direct two-way chat via the Admin Web UI and POST /api/chat."
+  - key: telegram_enabled
+    label: Enable Telegram Bot Channel (Outbound Long-Polling)
+    type: boolean
+    default: false
+    description: "Optional outbound HTTPS getUpdates polling (zero inbound ports required). Disabled by default."
+  - key: telegram_bot_token_env
+    label: Telegram Bot Token Env Var Name
+    type: string
+    default: "BYTESLOTH_TG_TOKEN"
+    description: "Environment variable holding your Telegram Bot token (never stored in plugin JSON)."
+  - key: telegram_allowed_chat_ids
+    label: Allowed Telegram Chat IDs (Strict Allowlist)
+    type: list
+    default: []
+    description: "Numeric Telegram chat IDs permitted to talk to ByteSloth. Empty = drop all messages."
+  - key: telegram_poll_timeout_sec
+    label: Telegram Long-Poll Timeout (seconds)
+    type: number
+    default: 25
+    description: "Long-poll timeout passed to Telegram getUpdates (5-50 seconds)."

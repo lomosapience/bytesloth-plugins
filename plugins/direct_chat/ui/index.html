@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ByteSloth Direct Chat</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --surface: #171d27;
+      --surface-2: #1f2735;
+      --border: #2c374b;
+      --text: #e8eef9;
+      --muted: #93a1b8;
+      --accent: #6aa9ff;
+      --accent-2: #4ade80;
+      --warn: #fbbf24;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .title { font-size: 16px; font-weight: 700; margin: 0; }
+    .sub { color: var(--muted); font-size: 12px; margin: 2px 0 0; }
+    .pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .pill.on { color: var(--accent-2); border-color: rgba(74, 222, 128, 0.4); }
+    .pill.accent { color: var(--accent); border-color: rgba(106, 169, 255, 0.4); }
+    .overlay-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(106, 169, 255, 0.12);
+      border: 1px solid rgba(106, 169, 255, 0.35);
+      font-size: 12px;
+    }
+    .overlay-bar.visible { display: flex; }
+    .chat-thread {
+      background: #10151e;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      height: 390px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      margin: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      max-width: 420px;
+    }
+    .turn { display: flex; flex-direction: column; gap: 6px; }
+    .bubble {
+      max-width: 84%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      line-height: 1.4;
+      word-wrap: break-word;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      background: #243b61;
+      border: 1px solid #35588f;
+      border-bottom-right-radius: 4px;
+    }
+    .bubble.sloth {
+      align-self: flex-start;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 5px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .eink-line {
+      margin-top: 6px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #0b0e14;
+      border: 1px dashed #3a465c;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #c8d6f0;
+    }
+    .sig-line {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--warn);
+    }
+    .quick-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .quick-btn {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .quick-btn:hover { color: var(--text); border-color: var(--accent); }
+    .composer {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .composer input {
+      flex: 1;
+      background: #10151e;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    .composer input:focus { border-color: var(--accent); }
+    .btn {
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <div class="header">
+      <div>
+        <h2 class="title">Direct Chat with ByteSloth</h2>
+        <p class="sub">Messages update the 250x122 e-ink screen immediately and feed into Soul memory &amp; Evolution.</p>
+      </div>
+      <div class="pills">
+        <span class="pill on" id="pill-web">Web Admin: ON</span>
+        <span class="pill" id="pill-tg">Telegram: OFF</span>
+        <button type="button" class="btn btn-sm" id="btn-refresh">Refresh</button>
+      </div>
+    </div>
+
+    <div class="overlay-bar" id="overlay-bar">
+      <span id="overlay-text">E-ink overlay active</span>
+      <button type="button" class="btn btn-sm" id="btn-clear-overlay">Dismiss E-Ink Overlay</button>
+    </div>
+
+    <div class="chat-thread" id="chat-thread">
+      <div class="empty">Loading conversation history...</div>
+    </div>
+
+    <div class="quick-row">
+      <button type="button" class="quick-btn" data-msg="Hey ByteSloth, how are you feeling today?">How are you feeling?</button>
+      <button type="button" class="quick-btn" data-msg="Love your current outfit on the e-ink screen!">Love this outfit!</button>
+      <button type="button" class="quick-btn" data-msg="What are your Pi vitals looking like right now?">Check Pi vitals</button>
+      <button type="button" class="quick-btn" data-msg="Idea for next evolution: surprise me with a cozy evening routine.">Evolution idea</button>
+    </div>
+
+    <form class="composer" id="chat-form">
+      <input type="text" id="chat-input" maxlength="600" placeholder="Talk to ByteSloth, comment on his outfit, or share an evolution idea..." autocomplete="off" required />
+      <button type="submit" class="btn btn-primary" id="btn-send">Send</button>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      const PLUGIN_ID = "direct_chat";
+      let reqSeq = 0;
+      const pending = new Map();
+
+      function callHost(type, payload) {
+        return new Promise((resolve, reject) => {
+          const reqId = `dc_${++reqSeq}_${Date.now()}`;
+          pending.set(reqId, { resolve, reject });
+          window.parent.postMessage({ type, reqId, pluginId: PLUGIN_ID, payload: payload || {} }, "*");
+          setTimeout(() => {
+            if (pending.has(reqId)) {
+              pending.delete(reqId);
+              reject(new Error("Request timed out"));
+            }
+          }, 25000);
+        });
+      }
+
+      window.addEventListener("message", (ev) => {
+        const msg = ev.data || {};
+        if (!msg.reqId || !pending.has(msg.reqId)) return;
+        const { resolve, reject } = pending.get(msg.reqId);
+        pending.delete(msg.reqId);
+        if (msg.error) reject(new Error(msg.error));
+        else resolve(msg.data);
+      });
+
+      function notifyHeight() {
+        const h = Math.max(640, document.body.scrollHeight + 24);
+        window.parent.postMessage({ type: "bytesloth:resize", pluginId: PLUGIN_ID, height: h }, "*");
+      }
+
+      function toast(text) {
+        window.parent.postMessage({ type: "bytesloth:toast", pluginId: PLUGIN_ID, text }, "*");
+      }
+
+      function esc(s) {
+        return String(s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      const threadEl = document.getElementById("chat-thread");
+      const pillWeb = document.getElementById("pill-web");
+      const pillTg = document.getElementById("pill-tg");
+      const overlayBar = document.getElementById("overlay-bar");
+      const overlayText = document.getElementById("overlay-text");
+      const btnClear = document.getElementById("btn-clear-overlay");
+      const btnRefresh = document.getElementById("btn-refresh");
+      const form = document.getElementById("chat-form");
+      const input = document.getElementById("chat-input");
+      const btnSend = document.getElementById("btn-send");
+
+      function renderState(view) {
+        const ch = (view && view.channels) || {};
+        const webOn = !ch.web_admin || ch.web_admin.enabled !== false;
+        const tgOn = Boolean(ch.telegram && ch.telegram.enabled);
+        pillWeb.textContent = webOn ? "Web Admin: ON" : "Web Admin: OFF";
+        pillWeb.className = "pill " + (webOn ? "on" : "");
+        pillTg.textContent = tgOn
+          ? `Telegram: ON (${ch.telegram.allowed_chat_count || 0} allowed)`
+          : "Telegram: OFF";
+        pillTg.className = "pill " + (tgOn ? "accent" : "");
+
+        if (view && view.active_overlay && view.active_overlay.active) {
+          overlayBar.classList.add("visible");
+          overlayText.textContent = `On E-Ink (${view.active_overlay.mood || "chatting"}): "${view.active_overlay.eink_reply || ""}"`;
+        } else {
+          overlayBar.classList.remove("visible");
+        }
+
+        const turns = ((view && view.history) || []).slice().reverse();
+        if (!turns.length) {
+          threadEl.innerHTML =
+            '<div class="empty">No chat messages yet.<br />Say hello, react to ByteSloth\'s current outfit, or drop feedback to guide his next Evolution!</div>';
+        } else {
+          threadEl.innerHTML = turns
+            .map((t) => {
+              const srcBadge = t.source === "telegram" ? "Telegram" : "Web";
+              const modeBadge = t.offline_queued
+                ? "Offline Queued (Autonomous Soul)"
+                : `${t.provider_name || "LLM"}`;
+              const fbLine = t.feedback_signal
+                ? `<div class="sig-line">Evolution signal: ${esc(t.feedback_signal)}</div>`
+                : "";
+              const memLine = t.memory_note
+                ? `<div class="meta">Memory saved: ${esc(t.memory_note)}</div>`
+                : "";
+              return `
+                <div class="turn">
+                  <div class="bubble user">
+                    <div>${esc(t.user_message)}</div>
+                    <div class="meta">${esc(srcBadge)} &middot; ${esc((t.timestamp || "").replace("T", " ").slice(0, 19))}</div>
+                  </div>
+                  <div class="bubble sloth">
+                    <div>${esc(t.reply)}</div>
+                    <div class="eink-line">E-INK [${esc(t.mood)}]: ${esc(t.eink_reply)}</div>
+                    ${fbLine}
+                    ${memLine}
+                    <div class="meta">${esc(modeBadge)}</div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("");
+          threadEl.scrollTop = threadEl.scrollHeight;
+        }
+        notifyHeight();
+      }
+
+      async function loadView() {
+        try {
+          const res = await callHost("bytesloth:getView");
+          renderState(res && res.view ? res.view : res);
+        } catch (err) {
+          threadEl.innerHTML = `<div class="empty">Failed to load chat: ${esc(err.message)}</div>`;
+        }
+      }
+
+      async function sendMessage(text) {
+        const clean = (text || "").trim();
+        if (!clean) return;
+        btnSend.disabled = true;
+        btnSend.textContent = "Sending...";
+        try {
+          const res = await callHost("bytesloth:action", {
+            action: "send_message",
+            payload: { message: clean, source: "web_admin" },
+          });
+          input.value = "";
+          if (res && res.view) renderState(res.view);
+          else await loadView();
+          toast("ByteSloth replied on e-ink!");
+        } catch (err) {
+          toast("Chat failed: " + err.message);
+        } finally {
+          btnSend.disabled = false;
+          btnSend.textContent = "Send";
+        }
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        sendMessage(input.value);
+      });
+
+      document.querySelectorAll(".quick-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          sendMessage(b.getAttribute("data-msg") || "");
+        });
+      });
+
+      btnRefresh.addEventListener("click", loadView);
+      btnClear.addEventListener("click", async () => {
+        btnClear.disabled = true;
+        try {
+          const res = await callHost("bytesloth:action", { action: "clear_overlay", payload: {} });
+          if (res && res.view) renderState(res.view);
+          else await loadView();
+          toast("Dismissed chat overlay from e-ink");
+        } catch (err) {
+          toast("Clear failed: " + err.message);
+        } finally {
+          btnClear.disabled = false;
+        }
+      });
+
+      loadView();
+    })();
+  </script>
+</body>
+</html>
