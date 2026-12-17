@@ -577,7 +577,7 @@ class Plugin(BasePlugin):
                 if isinstance(raw, dict):
                     merged = dict(default_cfg)
                     merged.update(raw)
-                    if not isinstance(merged.get("schedule"), list) or not merged["schedule"]:
+                    if not isinstance(merged.get("schedule"), list):
                         merged["schedule"] = json.loads(json.dumps(DEFAULT_SCHEDULE))
                     return merged
             except Exception as exc:
@@ -908,7 +908,7 @@ class Plugin(BasePlugin):
         """Return generic declarative `two_column_tracker` JSON view for the SL Transit tab."""
         cfg = self._load_config(settings)
         schedule: list[dict[str, Any]] = cfg.get("schedule") or []
-        sel_idx = max(0, min(len(schedule) - 1, int(cfg.get("selected_window_index", 0))))
+        sel_idx = max(0, min(len(schedule) - 1, int(cfg.get("selected_window_index", 0)))) if schedule else 0
         active_now = find_active_windows(schedule, now)
         total_stops = sum(len(w.get("stops") or []) for w in schedule)
         walk_radius_m = int(float(settings.get("walk_radius_m", 800)))
@@ -954,11 +954,15 @@ class Plugin(BasePlugin):
             status_tone = "ok"
             badge = str(total_stops)
 
-        selected_win = schedule[sel_idx]
-        selected_win_name = str(selected_win.get("name") or f"Window #{sel_idx + 1}")
+        selected_win = schedule[sel_idx] if schedule else None
+        selected_win_name = (
+            str(selected_win.get("name") or f"Window #{sel_idx + 1}")
+            if selected_win is not None
+            else "new Commute Window"
+        )
         existing_sig_to_idx: dict[tuple[Any, ...], int] = {
             self._stop_signature(st): s_idx
-            for s_idx, st in enumerate(selected_win.get("stops") or [])
+            for s_idx, st in enumerate((selected_win.get("stops") or []) if selected_win else [])
             if isinstance(st, dict)
         }
 
@@ -1182,15 +1186,14 @@ class Plugin(BasePlugin):
                         "payload": {"window_index": idx},
                     }
                 )
-            if len(schedule) > 1:
-                win_actions.append(
-                    {
-                        "name": "remove_window",
-                        "label": "Delete",
-                        "style": "ghost",
-                        "payload": {"window_index": idx},
-                    }
-                )
+            win_actions.append(
+                {
+                    "name": "remove_window",
+                    "label": "Delete Window",
+                    "style": "ghost",
+                    "payload": {"window_index": idx},
+                }
+            )
 
             right_items.append(
                 {
@@ -1302,7 +1305,10 @@ class Plugin(BasePlugin):
     ) -> dict[str, Any]:
         """Dispatch declarative Admin Dashboard actions for `stockholm_transit`."""
         cfg = self._load_config(settings)
-        schedule: list[dict[str, Any]] = cfg.setdefault("schedule", json.loads(json.dumps(DEFAULT_SCHEDULE)))
+        schedule: list[dict[str, Any]] = cfg.get("schedule")
+        if not isinstance(schedule, list):
+            schedule = []
+            cfg["schedule"] = schedule
 
         if action == "search_stops":
             query = str(payload.get("query") or "").strip()
@@ -1312,6 +1318,18 @@ class Plugin(BasePlugin):
             msg = f"Found {len(res['results'])} SL stop(s) for '{query}'"
 
         elif action == "add_stop":
+            if not schedule:
+                tpl = WINDOW_PRESETS["morning"]
+                schedule.append(
+                    {
+                        "name": tpl["name"],
+                        "days": list(tpl["days"]),
+                        "start_time": tpl["start_time"],
+                        "end_time": tpl["end_time"],
+                        "stops": [],
+                    }
+                )
+                cfg["selected_window_index"] = 0
             widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", cfg.get("selected_window_index", 0)))))
             sid = int(payload["site_id"])
             sname = str(payload.get("site_name") or f"Site {sid}").strip()
@@ -1397,50 +1415,63 @@ class Plugin(BasePlugin):
             msg = f"Added '{new_win['name']}' ({new_win['start_time']}-{new_win['end_time']})"
 
         elif action == "adjust_window_time":
-            widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
-            field = str(payload.get("field") or "start_time")
-            if field not in {"start_time", "end_time"}:
-                raise ValueError(f"Invalid window time field: {field!r}")
-            delta = int(payload.get("delta", 30))
-            win = schedule[widx]
-            new_val = _shift_hhmm(str(win.get(field) or "09:00"), delta)
-            win[field] = new_val
-            # Keep end_time at least 30m after start_time
-            st_m = _hhmm_to_minutes(str(win.get("start_time") or "09:00")) or 540
-            en_m = _hhmm_to_minutes(str(win.get("end_time") or "10:00")) or 600
-            if en_m <= st_m:
-                if field == "start_time":
-                    win["end_time"] = _minutes_to_hhmm(st_m + 30)
-                else:
-                    win["start_time"] = _minutes_to_hhmm(max(0, en_m - 30))
-            self._save_config(cfg, settings)
-            msg = f"Updated '{win['name']}' to {win['start_time']}-{win['end_time']}"
+            if not schedule:
+                msg = "No commute window to adjust"
+            else:
+                widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
+                field = str(payload.get("field") or "start_time")
+                if field not in {"start_time", "end_time"}:
+                    raise ValueError(f"Invalid window time field: {field!r}")
+                delta = int(payload.get("delta", 30))
+                win = schedule[widx]
+                new_val = _shift_hhmm(str(win.get(field) or "09:00"), delta)
+                win[field] = new_val
+                # Keep end_time at least 30m after start_time
+                st_m = _hhmm_to_minutes(str(win.get("start_time") or "09:00")) or 540
+                en_m = _hhmm_to_minutes(str(win.get("end_time") or "10:00")) or 600
+                if en_m <= st_m:
+                    if field == "start_time":
+                        win["end_time"] = _minutes_to_hhmm(st_m + 30)
+                    else:
+                        win["start_time"] = _minutes_to_hhmm(max(0, en_m - 30))
+                self._save_config(cfg, settings)
+                msg = f"Updated '{win['name']}' to {win['start_time']}-{win['end_time']}"
 
         elif action == "cycle_window_days":
-            widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
-            win = schedule[widx]
-            cur_label = _day_preset_label(win.get("days") or [])
-            cur_pos = next((i for i, (lbl, _) in enumerate(DAY_PRESETS) if lbl == cur_label), -1)
-            next_label, next_days = DAY_PRESETS[(cur_pos + 1) % len(DAY_PRESETS)]
-            win["days"] = list(next_days)
-            self._save_config(cfg, settings)
-            msg = f"Set '{win['name']}' days to {next_label}"
+            if not schedule:
+                msg = "No commute window to update"
+            else:
+                widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
+                win = schedule[widx]
+                cur_label = _day_preset_label(win.get("days") or [])
+                cur_pos = next((i for i, (lbl, _) in enumerate(DAY_PRESETS) if lbl == cur_label), -1)
+                next_label, next_days = DAY_PRESETS[(cur_pos + 1) % len(DAY_PRESETS)]
+                win["days"] = list(next_days)
+                self._save_config(cfg, settings)
+                msg = f"Set '{win['name']}' days to {next_label}"
 
         elif action == "select_window":
-            widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
-            cfg["selected_window_index"] = widx
-            self._save_config(cfg, settings)
-            msg = f"Target window set to '{schedule[widx]['name']}'"
+            if not schedule:
+                msg = "No commute windows configured"
+            else:
+                widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
+                cfg["selected_window_index"] = widx
+                self._save_config(cfg, settings)
+                msg = f"Target window set to '{schedule[widx]['name']}'"
 
         elif action == "remove_window":
             widx = int(payload.get("window_index", 0))
-            if len(schedule) > 1 and 0 <= widx < len(schedule):
+            if 0 <= widx < len(schedule):
                 removed = schedule.pop(widx)
-                cfg["selected_window_index"] = min(int(cfg.get("selected_window_index", 0)), len(schedule) - 1)
+                cfg["selected_window_index"] = (
+                    max(0, min(int(cfg.get("selected_window_index", 0)), len(schedule) - 1))
+                    if schedule
+                    else 0
+                )
                 self._save_config(cfg, settings)
                 msg = f"Deleted window '{removed.get('name', 'window')}'"
             else:
-                msg = "At least one commute window must remain"
+                msg = "Window not found"
 
         else:
             raise ValueError(f"Unknown stockholm_transit action: {action!r}")

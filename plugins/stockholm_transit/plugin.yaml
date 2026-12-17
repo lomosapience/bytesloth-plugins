@@ -1,6 +1,6 @@
 id: stockholm_transit
 name: Stockholm SL Transit
-version: "1.2.2"
+version: "1.2.3"
 min_core_version: "2.0.0"
 description: >-
   Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram)
@@ -17,9 +17,8 @@ setup_guide: |
   python3 plugins/stockholm_transit/scripts/setup_commute.py
   ```
 changelog: >-
-  Fixed natural numeric sorting for alphanumeric SL lines (e.g. 25M, 26M, 428X),
-  raised per-stop route display cap from 10 to 30 so busy hubs show all lines,
-  and auto-refreshes cached stop routes on upgrade.
+  Always show a 1-click Delete Window button on every commute window (including the
+  last remaining window) and allow empty schedule lists to persist cleanly.
 enabled: true
 priority: 88
 ttl_seconds: 60
