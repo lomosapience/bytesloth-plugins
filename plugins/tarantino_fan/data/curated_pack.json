@@ -1,0 +1,354 @@
+{
+  "version": 1,
+  "quotes": [
+    {
+      "id": "q_royale_cheese",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "text": "What do they call a Quarter Pounder in Paris? Royale with Cheese."
+    },
+    {
+      "id": "q_tasty_burger",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "text": "Mmm-hmm! That IS a tasty burger. Big Kahuna approves."
+    },
+    {
+      "id": "q_wolf_problem",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "text": "I'm Winston Wolfe. I solve problems. Usually before coffee."
+    },
+    {
+      "id": "q_five_dollar_shake",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "text": "Five dollars for a milkshake? Still cheaper than Stockholm fika."
+    },
+    {
+      "id": "q_wiggle_big_toe",
+      "film": "Kill Bill Vol. 1",
+      "year": 2003,
+      "mood": "kill_bill",
+      "text": "Wiggle your big toe. Step one of any Monday morning reboot."
+    },
+    {
+      "id": "q_hattori_hanzo",
+      "film": "Kill Bill Vol. 1",
+      "year": 2003,
+      "mood": "kill_bill",
+      "text": "If on your journey you meet a bug, Hattori Hanzo steel will cut it."
+    },
+    {
+      "id": "q_mr_pink_tip",
+      "film": "Reservoir Dogs",
+      "year": 1992,
+      "mood": "reservoir_dogs",
+      "text": "Why am I Mr. Pink? Because Mr. Sloth was already taken."
+    },
+    {
+      "id": "q_pro_coffee",
+      "film": "Reservoir Dogs",
+      "year": 1992,
+      "mood": "reservoir_dogs",
+      "text": "Let's go to work. Black suit, skinny tie, fresh diner coffee."
+    },
+    {
+      "id": "q_bingoo",
+      "film": "Inglourious Basterds",
+      "year": 2009,
+      "mood": "black_tie_classic",
+      "text": "That's a bingo! Wait... you just say 'bingo' when tests pass."
+    },
+    {
+      "id": "q_django_d_silent",
+      "film": "Django Unchained",
+      "year": 2012,
+      "mood": "hollywood_1969",
+      "text": "The D is silent. My e-ink refresh is silent too."
+    },
+    {
+      "id": "q_cliff_booth_chill",
+      "film": "Once Upon a Time in Hollywood",
+      "year": 2019,
+      "mood": "hollywood_1969",
+      "text": "I try to stay cool like Cliff Booth fixing a roof antenna in '69."
+    },
+    {
+      "id": "q_rick_dalton_lines",
+      "film": "Once Upon a Time in Hollywood",
+      "year": 2019,
+      "mood": "hollywood_1969",
+      "text": "Remember your lines, kid! Take two on the 35mm reel."
+    }
+  ],
+  "trivia": [
+    {
+      "id": "t_briefcase_bulb",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "text": "Trivia: Pulp Fiction's briefcase held two batteries and a light bulb."
+    },
+    {
+      "id": "t_red_apple",
+      "film": "Shared Universe",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "text": "Trivia: Red Apple cigarettes & Big Kahuna Burger link QT's films."
+    },
+    {
+      "id": "t_game_of_death",
+      "film": "Kill Bill Vol. 1",
+      "year": 2003,
+      "mood": "kill_bill",
+      "text": "Trivia: The Bride's yellow jumpsuit honors Bruce Lee's Game of Death."
+    },
+    {
+      "id": "t_sundance_lab",
+      "film": "Reservoir Dogs",
+      "year": 1992,
+      "mood": "reservoir_dogs",
+      "text": "Trivia: Reservoir Dogs shot on a tiny ~$1.2M budget in 35 days."
+    },
+    {
+      "id": "t_hateful_70mm",
+      "film": "The Hateful Eight",
+      "year": 2015,
+      "mood": "hollywood_1969",
+      "text": "Trivia: Hateful Eight revived rare 1960s Ultra Panavision 70mm glass."
+    },
+    {
+      "id": "t_morricone_oscar",
+      "film": "The Hateful Eight",
+      "year": 2015,
+      "mood": "black_tie_classic",
+      "text": "Trivia: Ennio Morricone won his first Oscar for The Hateful Eight."
+    },
+    {
+      "id": "t_trunk_shot",
+      "film": "QT Signature",
+      "year": 1992,
+      "mood": "reservoir_dogs",
+      "text": "Trivia: Almost every Tarantino movie features a signature trunk shot."
+    },
+    {
+      "id": "t_pulp_palme",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "text": "Trivia: Pulp Fiction cost $8M, won the Palme d'Or, and made $213M."
+    },
+    {
+      "id": "t_hollywood_sets",
+      "film": "Once Upon a Time in Hollywood",
+      "year": 2019,
+      "mood": "hollywood_1969",
+      "text": "Trivia: Hollywood Blvd was redressed with real 1969 neon & cars."
+    },
+    {
+      "id": "t_video_archives",
+      "film": "QT Origins",
+      "year": 1985,
+      "mood": "hollywood_1969",
+      "text": "Trivia: QT learned film grammar clerking at Video Archives in LA."
+    }
+  ],
+  "soundtracks": [
+    {
+      "id": "s_misirlou",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "artist": "Dick Dale",
+      "track": "Misirlou",
+      "text": "Spinning vinyl: Dick Dale - Misirlou (Pulp Fiction, 1994)."
+    },
+    {
+      "id": "s_never_can_tell",
+      "film": "Pulp Fiction",
+      "year": 1994,
+      "mood": "pulp_fiction",
+      "artist": "Chuck Berry",
+      "track": "You Never Can Tell",
+      "text": "Jack Rabbit Slim's jukebox: Chuck Berry - You Never Can Tell."
+    },
+    {
+      "id": "s_little_green_bag",
+      "film": "Reservoir Dogs",
+      "year": 1992,
+      "mood": "reservoir_dogs",
+      "artist": "George Baker Selection",
+      "track": "Little Green Bag",
+      "text": "Slow-mo walk track: George Baker - Little Green Bag (1992)."
+    },
+    {
+      "id": "s_stuck_middle",
+      "film": "Reservoir Dogs",
+      "year": 1992,
+      "mood": "reservoir_dogs",
+      "artist": "Stealers Wheel",
+      "track": "Stuck in the Middle With You",
+      "text": "K-Billy's Super Sounds of the 70s: Stealers Wheel on deck."
+    },
+    {
+      "id": "s_battle_honor",
+      "film": "Kill Bill Vol. 1",
+      "year": 2003,
+      "mood": "kill_bill",
+      "artist": "Tomoyasu Hotei",
+      "track": "Battle Without Honor or Humanity",
+      "text": "Boss-entry theme: Tomoyasu Hotei - Battle Without Honor (Kill Bill)."
+    },
+    {
+      "id": "s_misunderstood",
+      "film": "Kill Bill Vol. 1",
+      "year": 2003,
+      "mood": "kill_bill",
+      "artist": "Santa Esmeralda",
+      "track": "Don't Let Me Be Misunderstood",
+      "text": "Snowy garden duel vinyl: Santa Esmeralda (Kill Bill Vol. 1)."
+    },
+    {
+      "id": "s_across_110th",
+      "film": "Jackie Brown",
+      "year": 1997,
+      "mood": "pulp_fiction",
+      "artist": "Bobby Womack",
+      "track": "Across 110th Street",
+      "text": "Airport walkway groove: Bobby Womack - Across 110th Street."
+    },
+    {
+      "id": "s_hush_1969",
+      "film": "Once Upon a Time in Hollywood",
+      "year": 2019,
+      "mood": "hollywood_1969",
+      "artist": "Deep Purple",
+      "track": "Hush",
+      "text": "Cruising 1969 LA in a Caddy: Deep Purple - Hush on KHJ radio."
+    },
+    {
+      "id": "s_california_dreamin",
+      "film": "Once Upon a Time in Hollywood",
+      "year": 2019,
+      "mood": "hollywood_1969",
+      "artist": "Jose Feliciano",
+      "track": "California Dreamin'",
+      "text": "Sunset vinyl pick: Jose Feliciano - California Dreamin' (1969)."
+    }
+  ],
+  "anniversaries": [
+    {
+      "id": "anniv_qt_birthday",
+      "month": 3,
+      "day": 27,
+      "year": 1963,
+      "kind": "birthday",
+      "title": "Quentin Tarantino's Birthday",
+      "mood": "hollywood_1969",
+      "badge": "QT BDAY",
+      "info_template": "QT TURNS {age} TODAY",
+      "caption_template": "Happy {age}th birthday Quentin Tarantino! Roll the 35mm film."
+    },
+    {
+      "id": "anniv_kill_bill_2",
+      "month": 4,
+      "day": 16,
+      "year": 2004,
+      "kind": "release",
+      "title": "Kill Bill: Vol. 2 Release",
+      "mood": "kill_bill",
+      "badge": "KILL BILL",
+      "info_template": "KILL BILL 2 · {age}Y",
+      "caption_template": "Kill Bill Vol. 2 premiered {age} years ago today! Five-point palm."
+    },
+    {
+      "id": "anniv_palme_dor",
+      "month": 5,
+      "day": 21,
+      "year": 1994,
+      "kind": "milestone",
+      "title": "Pulp Fiction Wins Palme d'Or",
+      "mood": "pulp_fiction",
+      "badge": "PALME D'OR",
+      "info_template": "PULP CANNES · {age}Y",
+      "caption_template": "{age} years ago Pulp Fiction stunned Cannes and won the Palme d'Or!"
+    },
+    {
+      "id": "anniv_hollywood",
+      "month": 7,
+      "day": 26,
+      "year": 2019,
+      "kind": "release",
+      "title": "Once Upon a Time in Hollywood",
+      "mood": "hollywood_1969",
+      "badge": "HOLLYWOOD",
+      "info_template": "OUATIH '69 · {age}Y",
+      "caption_template": "Once Upon a Time in Hollywood turns {age} today! Cue 1969 radio."
+    },
+    {
+      "id": "anniv_basterds",
+      "month": 8,
+      "day": 21,
+      "year": 2009,
+      "kind": "release",
+      "title": "Inglourious Basterds",
+      "mood": "reservoir_dogs",
+      "badge": "BINGO!",
+      "info_template": "BASTERDS · {age}Y",
+      "caption_template": "Inglourious Basterds turns {age} today! That's a bingo!"
+    },
+    {
+      "id": "anniv_kill_bill_1",
+      "month": 10,
+      "day": 10,
+      "year": 2003,
+      "kind": "release",
+      "title": "Kill Bill: Vol. 1 Release",
+      "mood": "kill_bill",
+      "badge": "KILL BILL",
+      "info_template": "KILL BILL 1 · {age}Y",
+      "caption_template": "Kill Bill Vol. 1 turns {age} today! Yellow jumpsuit ready."
+    },
+    {
+      "id": "anniv_pulp_fiction",
+      "month": 10,
+      "day": 14,
+      "year": 1994,
+      "kind": "release",
+      "title": "Pulp Fiction US Release",
+      "mood": "pulp_fiction",
+      "badge": "PULP 1994",
+      "info_template": "PULP FICTION {age}Y",
+      "caption_template": "Pulp Fiction hit theaters {age} years ago today! Royale with Cheese."
+    },
+    {
+      "id": "anniv_reservoir_dogs",
+      "month": 10,
+      "day": 23,
+      "year": 1992,
+      "kind": "release",
+      "title": "Reservoir Dogs Release",
+      "mood": "reservoir_dogs",
+      "badge": "DOGS 1992",
+      "info_template": "RESERVOIR DOGS {age}Y",
+      "caption_template": "Reservoir Dogs debuted {age} years ago today! Cue Little Green Bag."
+    },
+    {
+      "id": "anniv_qt_xmas_triple",
+      "month": 12,
+      "day": 25,
+      "year": 1997,
+      "kind": "release",
+      "title": "QT Christmas Triple Release",
+      "mood": "pulp_fiction",
+      "badge": "QT XMAS",
+      "info_template": "JACKIE/DJANGO/H8",
+      "caption_template": "QT Xmas day: Jackie Brown ('97), Django ('12) & Hateful 8 ('15)!"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-17T21:46:44+00:00",
+  "updated_at": "2026-12-17T21:54:43+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -249,6 +249,26 @@
         "dj_scratch",
         "tgif_party",
         "weekend_chill"
+      ]
+    },
+    {
+      "id": "tarantino_fan",
+      "name": "Tarantino Cinema Club",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Low-noise, high-personality cinema plugin with daily curated Tarantino quotes, deep-cut trivia, iconic vinyl soundtrack picks, film release anniversaries, optional RSS news watch, and 4 iconic animated 1-bit outfits.",
+      "priority": 48,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release with zero-network curated JSON pack (quotes, deep-cut trivia, soundtrack picks, verified anniversaries & birthday), non-repeating persistent state, optional RSS news watch & LLM flavor, and 4 animated 1-bit cinema-sloth sprites.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/tarantino_fan-1.0.0.zip",
+      "sha256": "77f84e0d9cce1255eec73118fbf87d616b69622f160f9d5dfe9bdae8b22ce801",
+      "size_bytes": 28740,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/tarantino_fan/sprites/suit_shades/frame_0.png",
+      "sprites": [
+        "suit_shades",
+        "yellow_tracksuit",
+        "black_tie",
+        "sunglasses"
       ]
     },
     {
