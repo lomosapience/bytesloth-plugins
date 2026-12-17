@@ -212,6 +212,26 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
+    .preset-btn {
+      width: 100%;
+      height: 52px;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px 8px;
+      overflow: hidden;
+    }
+    .preset-name {
+      font-size: 0.82rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .preset-time {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--muted);
+      line-height: 1.2;
+    }
     .route-list {
       display: flex;
       flex-direction: column;
@@ -308,10 +328,10 @@
       const DAY_LABELS = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
       const VALID_MODES = ["SHIP", "BUS", "METRO", "TRAIN", "TRAM"];
       const PRESETS = [
-        { key: "morning", label: "+ Morning 07:30-09:30" },
-        { key: "late_morning", label: "+ Late AM 09:00-10:30" },
-        { key: "evening", label: "+ Evening 16:30-18:30" },
-        { key: "weekend", label: "+ Weekend 10:00-13:00" },
+        { key: "morning", name: "+ Morning", time: "07:30 – 09:30" },
+        { key: "late_morning", name: "+ Late AM", time: "09:00 – 10:30" },
+        { key: "evening", name: "+ Evening", time: "16:30 – 18:30" },
+        { key: "weekend", name: "+ Weekend", time: "10:00 – 13:00" },
       ];
 
       let reqSeq = 1;
@@ -569,7 +589,7 @@
         }).join("");
 
         const presetsHtml = PRESETS.map((p) =>
-          `<button type="button" class="btn" data-act="add_window_preset" data-payload="${esc(JSON.stringify({ preset: p.key }))}" ${busy ? "disabled" : ""}>${esc(p.label)}</button>`
+          `<button type="button" class="btn preset-btn" data-act="add_window_preset" data-payload="${esc(JSON.stringify({ preset: p.key }))}" ${busy ? "disabled" : ""}><span class="preset-name">${esc(p.name)}</span><span class="preset-time">${esc(p.time)}</span></button>`
         ).join("");
 
         root.innerHTML = `
