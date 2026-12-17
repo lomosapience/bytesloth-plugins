@@ -1,0 +1,1100 @@
+"""Stockholm SL Transit plugin — customizable schedule-driven SL commuter departures.
+
+Data source:
+- Keyless Trafiklab SL Transport v1 API:
+  - `https://transport.integration.sl.se/v1/sites` (cached compactly for 7 days on disk)
+  - `https://transport.integration.sl.se/v1/sites/{site_id}/departures`
+- Optional Nominatim geocoding during address-first stop discovery (with direct
+  `lat,lon` and SL stop-name substring fallback so discovery works even offline/cached).
+
+Features:
+- Multi-window personal commute schedule (days, start_time, end_time, per-window stops).
+- Multi-stop support per window with per-stop `transport_modes` (SHIP, BUS, METRO, TRAIN,
+  TRAM), `lines`, `direction_code`, and `destination_filter`.
+- Minimum walk-time cutoff (`min_walk_time_min`) so uncatchable departures stay hidden.
+- Zero SL API calls outside active commute windows; compact 250x122 e-ink formatting.
+- Interactive Web Admin Dashboard tab (`SL Transit`) via ByteSloth's generic `ui_panel`
+  plus a matching CLI onboarding helper (`scripts/setup_commute.py`).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from app.core.persistence import atomic_write_json
+from app.core.plugin_base import BasePlugin, PluginContext, Scenario
+from app.models import sanitize_caption
+
+logger = logging.getLogger(__name__)
+
+SL_SITES_URL = "https://transport.integration.sl.se/v1/sites"
+SL_DEPARTURES_URL = "https://transport.integration.sl.se/v1/sites/{site_id}/departures"
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+HTTP_TIMEOUT = 6.0
+SITES_CACHE_TTL_DAYS = 7
+EARTH_RADIUS_M = 6371008.8
+
+VALID_MODES = ("SHIP", "BUS", "METRO", "TRAIN", "TRAM")
+DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+COORDS_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$")
+TIME_HHMM_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+MODE_BADGE_MAP = {
+    "SHIP": "SL FERRY",
+    "METRO": "SL METRO",
+    "BUS": "SL BUS",
+    "TRAIN": "SL RAIL",
+    "TRAM": "SL TRAM",
+}
+
+DEFAULT_SCHEDULE = [
+    {
+        "name": "Morning office commute",
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start_time": "09:00",
+        "end_time": "10:00",
+        "stops": [],
+    }
+]
+
+
+def _normalize_swedish(text: str) -> str:
+    """Fold Swedish diacritics to plain ASCII for search matching and e-ink rendering."""
+    table = str.maketrans(
+        {
+            "å": "a", "ä": "a", "ö": "o", "é": "e", "ü": "u",
+            "Å": "A", "Ä": "A", "Ö": "O", "É": "E", "Ü": "U",
+        }
+    )
+    return str(text or "").translate(table)
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in meters between two WGS84 points."""
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2.0) ** 2
+    return 2.0 * EARTH_RADIUS_M * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
+def parse_coords_string(raw: str) -> tuple[float, float] | None:
+    """Parse `'59.314, 18.163'` into `(lat, lon)` if valid Stockholm/Earth coordinates."""
+    m = COORDS_RE.match(str(raw or ""))
+    if not m:
+        return None
+    lat, lon = float(m.group(1)), float(m.group(2))
+    if -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0:
+        return (lat, lon)
+    return None
+
+
+def compact_sites_payload(raw_sites: Any) -> list[dict[str, Any]]:
+    """Trim SL `/v1/sites` JSON down to compact `{id, name, lat, lon}` entries for Pi RAM."""
+    if not isinstance(raw_sites, list):
+        return []
+    out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for item in raw_sites:
+        if not isinstance(item, dict):
+            continue
+        try:
+            sid = int(item["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if sid in seen:
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        lat_raw = item.get("lat")
+        lon_raw = item.get("lon")
+        lat = float(lat_raw) if lat_raw is not None else None
+        lon = float(lon_raw) if lon_raw is not None else None
+        seen.add(sid)
+        out.append({"id": sid, "name": name, "lat": lat, "lon": lon})
+    return out
+
+
+def find_nearby_sites(
+    sites: list[dict[str, Any]],
+    query: str = "",
+    coords: tuple[float, float] | None = None,
+    walk_radius_m: float = 800.0,
+    limit: int = 15,
+) -> list[dict[str, Any]]:
+    """Find SL stops within `walk_radius_m` of `coords` and/or matching `query` by name."""
+    q_norm = _normalize_swedish(query).strip().lower()
+    radius = max(100.0, float(walk_radius_m))
+    matches: dict[int, dict[str, Any]] = {}
+
+    if coords is not None:
+        clat, clon = coords
+        for s in sites:
+            slat, slon = s.get("lat"), s.get("lon")
+            if slat is None or slon is None:
+                continue
+            dist = haversine_m(clat, clon, float(slat), float(slon))
+            if dist <= radius:
+                matches[int(s["id"])] = {
+                    "site_id": int(s["id"]),
+                    "site_name": str(s["name"]),
+                    "lat": float(slat),
+                    "lon": float(slon),
+                    "distance_m": int(round(dist)),
+                    "match_type": "nearby",
+                }
+
+    if q_norm and not parse_coords_string(query):
+        for s in sites:
+            name_norm = _normalize_swedish(str(s.get("name") or "")).lower()
+            if q_norm in name_norm:
+                sid = int(s["id"])
+                if sid in matches:
+                    matches[sid]["match_type"] = "exact+nearby"
+                    continue
+                dist_m: int | None = None
+                if coords is not None and s.get("lat") is not None and s.get("lon") is not None:
+                    dist_m = int(round(haversine_m(coords[0], coords[1], float(s["lat"]), float(s["lon"]))))
+                matches[sid] = {
+                    "site_id": sid,
+                    "site_name": str(s["name"]),
+                    "lat": s.get("lat"),
+                    "lon": s.get("lon"),
+                    "distance_m": dist_m,
+                    "match_type": "name",
+                }
+
+    results = list(matches.values())
+    results.sort(
+        key=lambda r: (
+            0 if r["match_type"] == "exact+nearby" else (1 if r["distance_m"] is not None else 2),
+            r["distance_m"] if r["distance_m"] is not None else 999999,
+            r["site_name"].lower(),
+        )
+    )
+    return results[: max(1, int(limit))]
+
+
+def _parse_sl_timestamp(raw: str | None, reference_now: datetime) -> datetime | None:
+    if not raw:
+        return None
+    cleaned = str(raw).strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(cleaned)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        # SL Transport returns local Stockholm naive ISO timestamps matching `reference_now`'s tz
+        if reference_now.tzinfo is not None:
+            dt = dt.replace(tzinfo=reference_now.tzinfo)
+    elif reference_now.tzinfo is not None:
+        dt = dt.astimezone(reference_now.tzinfo)
+    else:
+        dt = dt.replace(tzinfo=None)
+    return dt
+
+
+def _minutes_from_display(display: str) -> int | None:
+    d = str(display or "").strip().lower()
+    if d in {"nu", "now", "0 min"}:
+        return 0
+    m = re.match(r"^(\d+)\s*min$", d)
+    if m:
+        return int(m.group(1))
+    return None
+
+
+def parse_sl_departures(
+    raw_json: Any,
+    now: datetime,
+    stop_cfg: dict[str, Any],
+    min_walk_time_min: float = 5.0,
+    max_results: int = 3,
+) -> list[dict[str, Any]]:
+    """Filter and normalize SL `/v1/sites/{site_id}/departures` response for one stop."""
+    if not isinstance(raw_json, dict) or not isinstance(raw_json.get("departures"), list):
+        return []
+
+    raw_modes = stop_cfg.get("transport_modes") or []
+    allowed_modes = {str(m).strip().upper() for m in raw_modes if str(m).strip()}
+    raw_lines = stop_cfg.get("lines") or []
+    allowed_lines = {str(x).strip().upper() for x in raw_lines if str(x).strip()}
+    dir_code = stop_cfg.get("direction_code")
+    if dir_code is not None and str(dir_code).strip() != "":
+        try:
+            dir_code = int(dir_code)
+        except (TypeError, ValueError):
+            dir_code = None
+    else:
+        dir_code = None
+
+    raw_dests = stop_cfg.get("destination_filter") or []
+    dest_keywords = [_normalize_swedish(str(d)).strip().lower() for d in raw_dests if str(d).strip()]
+
+    site_name = str(stop_cfg.get("site_name") or f"Site {stop_cfg.get('site_id', '')}")
+    results: list[dict[str, Any]] = []
+
+    for dep in raw_json["departures"]:
+        if not isinstance(dep, dict):
+            continue
+        state_str = str(dep.get("state") or "").strip().upper()
+        if state_str == "CANCELLED":
+            continue
+
+        line_obj = dep.get("line") if isinstance(dep.get("line"), dict) else {}
+        mode = str(line_obj.get("transport_mode") or "").strip().upper()
+        if allowed_modes and mode not in allowed_modes:
+            continue
+
+        designation = str(line_obj.get("designation") or line_obj.get("id") or "").strip()
+        if allowed_lines and designation.upper() not in allowed_lines:
+            continue
+
+        dep_dir_code = dep.get("direction_code")
+        if dir_code is not None:
+            try:
+                if int(dep_dir_code) != dir_code:
+                    continue
+            except (TypeError, ValueError):
+                continue
+
+        destination = str(dep.get("destination") or dep.get("direction") or "").strip()
+        dest_norm = _normalize_swedish(destination).lower()
+        if dest_keywords and not any(kw in dest_norm for kw in dest_keywords):
+            continue
+
+        # Compute minutes until departure (prefer expected -> scheduled -> display)
+        exp_dt = _parse_sl_timestamp(dep.get("expected"), now) or _parse_sl_timestamp(dep.get("scheduled"), now)
+        if exp_dt is not None:
+            mins_float = (exp_dt - now).total_seconds() / 60.0
+            mins = int(math.floor(mins_float + 0.5))
+        else:
+            parsed_mins = _minutes_from_display(str(dep.get("display") or ""))
+            if parsed_mins is None:
+                continue
+            mins = parsed_mins
+
+        if mins < float(min_walk_time_min):
+            continue
+
+        results.append(
+            {
+                "site_id": stop_cfg.get("site_id"),
+                "site_name": site_name,
+                "mode": mode or "BUS",
+                "line": designation or "?",
+                "destination": destination or "City",
+                "destination_ascii": _normalize_swedish(destination or "City"),
+                "direction_code": dep_dir_code,
+                "minutes": mins,
+                "display": str(dep.get("display") or f"{mins} min"),
+                "expected": str(dep.get("expected") or dep.get("scheduled") or ""),
+            }
+        )
+
+    results.sort(key=lambda d: (d["minutes"], d["line"], d["destination"]))
+    return results[: max(1, int(max_results))]
+
+
+def _hhmm_to_minutes(hhmm: str) -> int | None:
+    m = TIME_HHMM_RE.match(str(hhmm or "").strip())
+    if not m:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def find_active_windows(schedule: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Return all commute schedule windows active at `now` (matching weekday & HH:MM range)."""
+    today_code = DAY_NAMES[now.weekday()]
+    now_mins = now.hour * 60 + now.minute
+    active: list[dict[str, Any]] = []
+
+    for win in schedule:
+        if not isinstance(win, dict):
+            continue
+        raw_days = win.get("days") or list(DAY_NAMES)
+        days = {str(d).strip().lower()[:3] for d in raw_days if str(d).strip()}
+        if days and today_code not in days:
+            continue
+        start_m = _hhmm_to_minutes(str(win.get("start_time") or "00:00"))
+        end_m = _hhmm_to_minutes(str(win.get("end_time") or "23:59"))
+        if start_m is None or end_m is None:
+            continue
+        if start_m <= end_m:
+            in_window = start_m <= now_mins <= end_m
+        else:
+            # Overnight window (e.g. 23:00 - 01:00)
+            in_window = now_mins >= start_m or now_mins <= end_m
+        if in_window:
+            active.append(win)
+    return active
+
+
+def format_departures_info_line(departures: list[dict[str, Any]]) -> str:
+    """Format up to 3 departures into a crisp <= 22-char plain ASCII e-ink info line."""
+    if not departures:
+        return "SL: NO RIDES"
+    first = departures[0]
+    same_line_dest = [
+        d for d in departures
+        if d["line"] == first["line"] and d["destination_ascii"] == first["destination_ascii"]
+    ]
+    if len(same_line_dest) >= 2:
+        times = ",".join(f"{d['minutes']}m" for d in same_line_dest[:3])
+        dest_short = first["destination_ascii"][: max(3, 19 - len(first["line"]) - len(times))]
+        return sanitize_caption(f"{first['line']} {dest_short} {times}", max_length=22)
+
+    parts = [f"{d['line']} {d['minutes']}m" for d in departures[:3]]
+    return sanitize_caption(" | ".join(parts), max_length=22)
+
+
+def format_departures_caption(departures: list[dict[str, Any]], window_name: str = "") -> str:
+    """Format a compact <= 70-char plain ASCII fallback caption for the 2.13-inch display."""
+    if not departures:
+        return "No catchable SL departures in your commute window right now."
+    first = departures[0]
+    mode_word = {
+        "SHIP": "Ferry",
+        "METRO": "Metro",
+        "BUS": "Bus",
+        "TRAIN": "Train",
+        "TRAM": "Tram",
+    }.get(first["mode"], "SL")
+    same = [
+        d for d in departures
+        if d["line"] == first["line"] and d["destination_ascii"] == first["destination_ascii"]
+    ]
+    if len(same) >= 2:
+        times = ", ".join(f"{d['minutes']}m" for d in same[:3])
+        raw = f"{mode_word} {first['line']} to {first['destination_ascii']}: {times}."
+    else:
+        chunks = [f"{d['line']} {d['destination_ascii'][:10]} ({d['minutes']}m)" for d in departures[:2]]
+        raw = f"Next SL: {', '.join(chunks)}."
+    return sanitize_caption(raw, max_length=70)
+
+
+class Plugin(BasePlugin):
+    """Customizable Stockholm SL Transit commuter plugin."""
+
+    def __init__(self, manifest, plugin_dir: Path) -> None:
+        super().__init__(manifest, plugin_dir)
+        self._last_departures_cache: dict[str, Any] = {}  # key -> {fetched_at, departures}
+
+    def _config_file(self, settings: dict[str, Any] | None = None) -> Path:
+        if settings and settings.get("config_path"):
+            return Path(str(settings["config_path"]))
+        app_data = Path("/app/data")
+        if app_data.is_dir():
+            return app_data / "stockholm_transit_config.json"
+        return self.plugin_dir.parent.parent / "data" / "stockholm_transit_config.json"
+
+    def _sites_cache_file(self, settings: dict[str, Any] | None = None) -> Path:
+        if settings and settings.get("sites_cache_path"):
+            return Path(str(settings["sites_cache_path"]))
+        app_data = Path("/app/data")
+        if app_data.is_dir():
+            return app_data / "stockholm_transit_sites.json"
+        return self.plugin_dir.parent.parent / "data" / "stockholm_transit_sites.json"
+
+    def _load_config(self, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+        path = self._config_file(settings)
+        default_cfg: dict[str, Any] = {
+            "version": 1,
+            "home_address": str((settings or {}).get("home_address") or ""),
+            "home_coords": (settings or {}).get("home_coords"),
+            "selected_window_index": 0,
+            "last_search_query": "",
+            "last_search_coords": None,
+            "last_search_results": [],
+            "schedule": json.loads(json.dumps(DEFAULT_SCHEDULE)),
+        }
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    merged = dict(default_cfg)
+                    merged.update(raw)
+                    if not isinstance(merged.get("schedule"), list) or not merged["schedule"]:
+                        merged["schedule"] = json.loads(json.dumps(DEFAULT_SCHEDULE))
+                    return merged
+            except Exception as exc:
+                logger.warning("Failed to read stockholm_transit config %s: %s", path, exc)
+
+        # Allow inline schedule passed via settings (e.g. config.yaml or unit tests)
+        if settings and isinstance(settings.get("schedule"), list) and settings["schedule"]:
+            default_cfg["schedule"] = settings["schedule"]
+        return default_cfg
+
+    def _save_config(self, cfg: dict[str, Any], settings: dict[str, Any] | None = None) -> None:
+        atomic_write_json(self._config_file(settings), cfg)
+
+    def _request_headers(self, settings: dict[str, Any] | None = None) -> dict[str, str]:
+        headers = {"User-Agent": "ByteSloth-SLTransit/1.0"}
+        api_key = str((settings or {}).get("api_key") or "").strip()
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        return headers
+
+    def _load_or_fetch_sites_sync(self, settings: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Load compact SL sites cache (7-day TTL) or download once on demand."""
+        cache_path = self._sites_cache_file(settings)
+        now_utc = datetime.now(timezone.utc)
+        if cache_path.exists():
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                fetched = datetime.fromisoformat(str(cached.get("fetched_at", "")).replace("Z", "+00:00"))
+                if fetched.tzinfo is None:
+                    fetched = fetched.replace(tzinfo=timezone.utc)
+                if (now_utc - fetched).total_seconds() < SITES_CACHE_TTL_DAYS * 86400 and isinstance(cached.get("sites"), list):
+                    return cached["sites"]
+            except Exception:
+                pass
+
+        with httpx.Client(headers=self._request_headers(settings), follow_redirects=True) as client:
+            resp = client.get(SL_SITES_URL, timeout=10.0)
+            resp.raise_for_status()
+            compact = compact_sites_payload(resp.json())
+
+        if compact:
+            atomic_write_json(
+                cache_path,
+                {"fetched_at": now_utc.isoformat(), "sites": compact},
+            )
+        return compact
+
+    def _geocode_address_sync(self, query: str) -> tuple[float, float] | None:
+        """Geocode a Stockholm address/area into (lat, lon) via Nominatim (best-effort)."""
+        direct = parse_coords_string(query)
+        if direct is not None:
+            return direct
+        q = str(query or "").strip()
+        if not q:
+            return None
+        search_q = q if "stockholm" in q.lower() or "sweden" in q.lower() else f"{q}, Stockholm, Sweden"
+        try:
+            with httpx.Client(
+                headers={"User-Agent": "ByteSloth-SLTransit/1.0 (local-homelab)"},
+                follow_redirects=True,
+            ) as client:
+                resp = client.get(
+                    NOMINATIM_URL,
+                    params={"q": search_q, "format": "json", "limit": 1},
+                    timeout=HTTP_TIMEOUT,
+                )
+                resp.raise_for_status()
+                items = resp.json()
+                if isinstance(items, list) and items:
+                    return (float(items[0]["lat"]), float(items[0]["lon"]))
+        except Exception as exc:
+            logger.debug("Nominatim geocode skipped for %r: %s", q, exc)
+        return None
+
+    async def _fetch_stop_departures(
+        self,
+        client: httpx.AsyncClient,
+        stop_cfg: dict[str, Any],
+        now: datetime,
+        min_walk_time_min: float,
+        max_results: int,
+        settings: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        site_id = stop_cfg.get("site_id")
+        if site_id is None:
+            return []
+        url = SL_DEPARTURES_URL.format(site_id=int(site_id))
+        params: dict[str, Any] = {}
+        modes = [str(m).strip().upper() for m in (stop_cfg.get("transport_modes") or []) if str(m).strip()]
+        if len(modes) == 1 and modes[0] in VALID_MODES:
+            params["transport"] = modes[0]
+        api_key = str(settings.get("api_key") or "").strip()
+        if api_key:
+            params["key"] = api_key
+
+        cache_key = f"{site_id}:{','.join(sorted(modes))}"
+        try:
+            resp = await client.get(url, params=params, timeout=HTTP_TIMEOUT)
+            resp.raise_for_status()
+            parsed = parse_sl_departures(
+                resp.json(),
+                now=now,
+                stop_cfg=stop_cfg,
+                min_walk_time_min=min_walk_time_min,
+                max_results=max_results,
+            )
+            self._last_departures_cache[cache_key] = {
+                "fetched_at": now,
+                "raw": resp.json(),
+            }
+            return parsed
+        except Exception as exc:
+            logger.debug("SL departures fetch failed for site %s: %s", site_id, exc)
+            # Graceful offline fallback: re-evaluate cached response against current `now` if < 15m old
+            cached = self._last_departures_cache.get(cache_key)
+            if cached and (now - cached["fetched_at"]).total_seconds() <= 900:
+                return parse_sl_departures(
+                    cached["raw"],
+                    now=now,
+                    stop_cfg=stop_cfg,
+                    min_walk_time_min=min_walk_time_min,
+                    max_results=max_results,
+                )
+            return []
+
+    async def fetch_context(
+        self, now: datetime, settings: dict[str, Any]
+    ) -> PluginContext | None:
+        cfg = self._load_config(settings)
+        schedule = cfg.get("schedule") or []
+        active_windows = find_active_windows(schedule, now)
+        if not active_windows:
+            # Outside personal commute schedule -> stay dormant with zero SL API calls!
+            return None
+
+        # Collect configured stops with resolved site_id across active windows
+        active_win = active_windows[0]
+        stops: list[dict[str, Any]] = []
+        for win in active_windows:
+            for st in win.get("stops") or []:
+                if isinstance(st, dict) and st.get("site_id") is not None:
+                    stops.append(st)
+
+        if not stops:
+            return None
+
+        min_walk = max(0.0, float(settings.get("min_walk_time_min", 5)))
+        max_results = max(1, min(6, int(settings.get("max_results", 3))))
+        poll_active = max(30, int(settings.get("poll_interval_active_sec", 60)))
+
+        all_departures: list[dict[str, Any]] = []
+        async with httpx.AsyncClient(
+            headers=self._request_headers(settings),
+            follow_redirects=True,
+        ) as client:
+            for stop_cfg in stops[:5]:
+                deps = await self._fetch_stop_departures(
+                    client,
+                    stop_cfg=stop_cfg,
+                    now=now,
+                    min_walk_time_min=min_walk,
+                    max_results=max_results,
+                    settings=settings,
+                )
+                all_departures.extend(deps)
+
+        all_departures.sort(key=lambda d: (d["minutes"], d["line"], d["destination"]))
+        top = all_departures[:max_results]
+        if not top:
+            return None
+
+        soonest = top[0]
+        badge = MODE_BADGE_MAP.get(soonest["mode"], "SL TRANSIT")
+        info_line = format_departures_info_line(top)
+        fallback_caption = format_departures_caption(top, window_name=str(active_win.get("name") or ""))
+
+        if soonest["minutes"] <= min_walk + 4:
+            emotion = "hurry_catch"
+        elif soonest["mode"] == "SHIP":
+            emotion = "ferry_commute"
+        elif soonest["minutes"] >= 20:
+            emotion = "transit_chill"
+        else:
+            emotion = "bus_metro_wait"
+
+        lines_desc = "; ".join(
+            f"{d['mode']} {d['line']} -> {d['destination_ascii']} in {d['minutes']} min ({d['site_name']})"
+            for d in top
+        )
+        sig = f"sl:{soonest['site_id']}:{soonest['line']}:{soonest['minutes']}"
+        return PluginContext(
+            badge=badge,
+            summary=f"Commute window '{active_win.get('name', 'Commute')}': {lines_desc}.",
+            details=(
+                f"Active Stockholm SL commute departures (min walk {int(min_walk)}m): {lines_desc}. "
+                "Give a helpful, upbeat commuter heads-up in <= 70 plain ASCII chars."
+            ),
+            preferred_emotion=emotion,
+            info_line=info_line,
+            event_signature=sig,
+            live_poll_seconds=poll_active,
+            ambient_data={
+                "transit_window": str(active_win.get("name") or "Commute"),
+                "next_line": soonest["line"],
+                "next_destination": soonest["destination_ascii"],
+                "next_minutes": soonest["minutes"],
+                "next_mode": soonest["mode"],
+            },
+            fallback_captions=[
+                fallback_caption,
+                f"Grab your coat! Line {soonest['line']} in {soonest['minutes']}m.",
+            ],
+        )
+
+    # ---- Interactive Admin Dashboard (`ui_panel: two_column_tracker`) & Setup Helpers ----
+
+    def discover_nearby_stops(
+        self,
+        query: str,
+        settings: dict[str, Any] | None = None,
+        sites_override: list[dict[str, Any]] | None = None,
+        coords_override: tuple[float, float] | None = None,
+    ) -> dict[str, Any]:
+        """Address-first nearby SL stop discovery (usable from Web UI, API, or CLI)."""
+        walk_radius_m = float((settings or {}).get("walk_radius_m", 800))
+        sites = sites_override if sites_override is not None else self._load_or_fetch_sites_sync(settings)
+        coords = coords_override if coords_override is not None else self._geocode_address_sync(query)
+        results = find_nearby_sites(
+            sites=sites,
+            query=query,
+            coords=coords,
+            walk_radius_m=walk_radius_m,
+            limit=15,
+        )
+        cfg = self._load_config(settings)
+        cfg["home_address"] = str(query or "").strip()
+        if coords is not None:
+            cfg["home_coords"] = [round(coords[0], 6), round(coords[1], 6)]
+        cfg["last_search_query"] = str(query or "").strip()
+        cfg["last_search_coords"] = [round(coords[0], 6), round(coords[1], 6)] if coords else None
+        cfg["last_search_results"] = results
+        self._save_config(cfg, settings)
+        return {"coords": coords, "results": results}
+
+    def get_ui_state(self, now: datetime, settings: dict[str, Any]) -> dict[str, Any]:
+        """Return generic declarative `two_column_tracker` JSON view for the SL Transit tab."""
+        cfg = self._load_config(settings)
+        schedule: list[dict[str, Any]] = cfg.get("schedule") or []
+        sel_idx = max(0, min(len(schedule) - 1, int(cfg.get("selected_window_index", 0))))
+        active_now = find_active_windows(schedule, now)
+        total_stops = sum(len(w.get("stops") or []) for w in schedule)
+        walk_radius_m = int(float(settings.get("walk_radius_m", 800)))
+        min_walk = int(float(settings.get("min_walk_time_min", 5)))
+
+        if total_stops == 0:
+            status_text = "No Stops Configured Yet"
+            status_tone = "muted"
+            badge = "SETUP"
+        elif active_now:
+            status_text = f"Active: {active_now[0].get('name', 'Commute')}"
+            status_tone = "ok"
+            badge = "LIVE"
+        else:
+            status_text = f"Idle ({len(schedule)} window(s), {total_stops} stop(s))"
+            status_tone = "ok"
+            badge = str(total_stops)
+
+        selected_win_name = str(schedule[sel_idx].get("name") or f"Window #{sel_idx + 1}")
+
+        # Left Panel: Address/Area Search Card + Discovered Nearby SL Stops
+        left_items: list[dict[str, Any]] = [
+            {
+                "id": "sl_stop_search",
+                "title": "Discover Nearby SL Stops",
+                "meta": (
+                    f"Enter a Stockholm address, area, or lat,lon (search radius: {walk_radius_m}m). "
+                    f"Adding stops targets window: {selected_win_name}."
+                ),
+                "tags": [{"text": f"RADIUS {walk_radius_m}m", "tone": "muted"}],
+                "input": {
+                    "key": "query",
+                    "placeholder": "e.g. Nacka strand, Slussen, or 59.314,18.163",
+                    "value": cfg.get("last_search_query") or cfg.get("home_address") or "",
+                    "max_length": 80,
+                },
+                "actions": [
+                    {
+                        "name": "search_stops",
+                        "label": "Search Nearby Stops",
+                        "style": "primary",
+                        "include_input": True,
+                        "payload": {},
+                    }
+                ],
+            }
+        ]
+
+        for r in (cfg.get("last_search_results") or [])[:15]:
+            sid = r.get("site_id")
+            sname = str(r.get("site_name") or f"Site {sid}")
+            dist = r.get("distance_m")
+            dist_lbl = f"{dist}m walk" if dist is not None else "name match"
+            left_items.append(
+                {
+                    "id": f"site_{sid}",
+                    "title": sname,
+                    "time_label": dist_lbl,
+                    "meta": f"SL Site ID: {sid} · Enter modes (SHIP, BUS, METRO, TRAIN, TRAM)",
+                    "tags": [{"text": f"ID {sid}", "tone": "muted"}],
+                    "input": {
+                        "key": "transport_modes",
+                        "placeholder": "Modes e.g. SHIP or BUS,METRO",
+                        "value": "SHIP,BUS" if "strand" in sname.lower() or "kaj" in sname.lower() else "BUS,METRO",
+                        "max_length": 40,
+                    },
+                    "actions": [
+                        {
+                            "name": "add_stop",
+                            "label": "+ Add to Window ->",
+                            "style": "primary",
+                            "include_input": True,
+                            "payload": {
+                                "window_index": sel_idx,
+                                "site_id": sid,
+                                "site_name": sname,
+                            },
+                        }
+                    ],
+                }
+            )
+
+        # Right Panel: Schedule Windows + Configured Stops & Filters
+        right_items: list[dict[str, Any]] = []
+        for idx, win in enumerate(schedule):
+            wname = str(win.get("name") or f"Commute #{idx + 1}")
+            days = ", ".join(str(d).title() for d in (win.get("days") or [])) or "Daily"
+            st_time = str(win.get("start_time") or "09:00")
+            en_time = str(win.get("end_time") or "10:00")
+            is_sel = idx == sel_idx
+            is_live = win in active_now
+
+            tags: list[dict[str, str]] = []
+            if is_live:
+                tags.append({"text": "ACTIVE NOW", "tone": "ok"})
+            if is_sel:
+                tags.append({"text": "TARGET FOR ADD", "tone": "ok"})
+
+            sub_items: list[dict[str, Any]] = []
+            for s_idx, stop in enumerate(win.get("stops") or []):
+                modes_str = ", ".join(stop.get("transport_modes") or ["ALL"])
+                lines_str = ", ".join(stop.get("lines") or [])
+                dest_str = ", ".join(stop.get("destination_filter") or [])
+                meta_bits = [f"ID {stop.get('site_id')}", f"Modes: {modes_str}"]
+                if lines_str:
+                    meta_bits.append(f"Lines: {lines_str}")
+                if stop.get("direction_code") is not None:
+                    meta_bits.append(f"Dir: {stop.get('direction_code')}")
+                if dest_str:
+                    meta_bits.append(f"To: {dest_str}")
+                sub_items.append(
+                    {
+                        "title": str(stop.get("site_name") or f"Site {stop.get('site_id')}"),
+                        "meta": f"({' · '.join(meta_bits)})",
+                        "actions": [
+                            {
+                                "name": "edit_stop_filters",
+                                "label": "Lines/Dest",
+                                "style": "ghost",
+                                "prompt": {
+                                    "key": "filter_spec",
+                                    "message": "Optional filters as 'lines=80,443; dest=Nybroplan; dir=1' (leave blank to clear):",
+                                    "default": f"lines={lines_str}; dest={dest_str}".strip("; "),
+                                },
+                                "payload": {"window_index": idx, "stop_index": s_idx},
+                            },
+                            {
+                                "name": "remove_stop",
+                                "label": "<- Remove",
+                                "style": "ghost",
+                                "payload": {"window_index": idx, "stop_index": s_idx},
+                            },
+                        ],
+                    }
+                )
+
+            win_actions: list[dict[str, Any]] = [
+                {
+                    "name": "edit_window",
+                    "label": "Edit Hours/Days",
+                    "style": "secondary",
+                    "prompt": {
+                        "key": "window_spec",
+                        "message": "Format: 'Name | mon,tue,wed,thu,fri | 09:00-10:00'",
+                        "default": f"{wname} | {','.join(win.get('days') or [])} | {st_time}-{en_time}",
+                    },
+                    "payload": {"window_index": idx},
+                }
+            ]
+            if not is_sel:
+                win_actions.append(
+                    {
+                        "name": "select_window",
+                        "label": "Select Target",
+                        "style": "ghost",
+                        "payload": {"window_index": idx},
+                    }
+                )
+            if len(schedule) > 1:
+                win_actions.append(
+                    {
+                        "name": "remove_window",
+                        "label": "Delete",
+                        "style": "ghost",
+                        "payload": {"window_index": idx},
+                    }
+                )
+
+            right_items.append(
+                {
+                    "id": f"win_{idx}",
+                    "title": wname,
+                    "online": is_live,
+                    "time_label": f"{st_time}-{en_time}",
+                    "meta": f"{days} · {len(win.get('stops') or [])} stop(s)",
+                    "tags": tags,
+                    "actions": win_actions,
+                    "sub_items": sub_items,
+                }
+            )
+
+        right_items.append(
+            {
+                "id": "add_new_window",
+                "title": "Add Commute Window",
+                "meta": "Create another schedule (e.g. Evening home commute).",
+                "input": {
+                    "key": "window_spec",
+                    "placeholder": "Evening commute | mon,tue,wed,thu,fri | 17:00-18:30",
+                    "value": "",
+                    "max_length": 90,
+                },
+                "actions": [
+                    {
+                        "name": "add_window",
+                        "label": "+ Add Window",
+                        "style": "secondary",
+                        "include_input": True,
+                        "payload": {},
+                    }
+                ],
+            }
+        )
+
+        return {
+            "badge": badge,
+            "status_text": status_text,
+            "status_tone": status_tone,
+            "show_setup_guide": total_stops == 0,
+            "meta": [
+                {"label": "Home Area", "value": cfg.get("home_address") or "--"},
+                {"label": "Walk Radius", "value": f"{walk_radius_m}m"},
+                {"label": "Min Walk Cutoff", "value": f"{min_walk} min"},
+                {"label": "Schedule Windows", "value": str(len(schedule))},
+                {"label": "Configured Stops", "value": str(total_stops)},
+            ],
+            "banner": None,
+            "left_count": f"{len(cfg.get('last_search_results') or [])} found",
+            "left_empty": "Enter an address or area above and click Search Nearby Stops.",
+            "left_items": left_items,
+            "right_count": f"{total_stops} stop(s)",
+            "right_empty": "No commute windows yet.",
+            "right_items": right_items,
+        }
+
+    @staticmethod
+    def _parse_window_spec(spec: str, fallback: dict[str, Any] | None = None) -> dict[str, Any]:
+        fb = fallback or {
+            "name": "Commute",
+            "days": ["mon", "tue", "wed", "thu", "fri"],
+            "start_time": "09:00",
+            "end_time": "10:00",
+            "stops": [],
+        }
+        parts = [p.strip() for p in str(spec or "").split("|")]
+        name = sanitize_caption(parts[0], max_length=48) if len(parts) >= 1 and parts[0] else fb["name"]
+        days = fb["days"]
+        if len(parts) >= 2 and parts[1]:
+            parsed_days = [
+                d.strip().lower()[:3]
+                for d in parts[1].split(",")
+                if d.strip().lower()[:3] in DAY_NAMES
+            ]
+            if parsed_days:
+                days = parsed_days
+        start_t, end_t = fb["start_time"], fb["end_time"]
+        if len(parts) >= 3 and "-" in parts[2]:
+            s_raw, e_raw = [x.strip() for x in parts[2].split("-", 1)]
+            if _hhmm_to_minutes(s_raw) is not None and _hhmm_to_minutes(e_raw) is not None:
+                start_t, end_t = s_raw, e_raw
+        return {
+            "name": name,
+            "days": days,
+            "start_time": start_t,
+            "end_time": end_t,
+            "stops": list(fb.get("stops") or []),
+        }
+
+    def handle_action(
+        self,
+        action: str,
+        payload: dict[str, Any],
+        now: datetime,
+        settings: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Dispatch declarative Admin Dashboard actions for `stockholm_transit`."""
+        cfg = self._load_config(settings)
+        schedule: list[dict[str, Any]] = cfg.setdefault("schedule", json.loads(json.dumps(DEFAULT_SCHEDULE)))
+
+        if action == "search_stops":
+            query = str(payload.get("query") or "").strip()
+            if not query:
+                raise ValueError("Please enter an address, neighborhood, or lat,lon.")
+            res = self.discover_nearby_stops(query, settings=settings)
+            msg = f"Found {len(res['results'])} SL stop(s) for '{query}'"
+
+        elif action == "add_stop":
+            widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", cfg.get("selected_window_index", 0)))))
+            sid = int(payload["site_id"])
+            sname = str(payload.get("site_name") or f"Site {sid}").strip()
+            raw_modes = str(payload.get("transport_modes") or "")
+            modes = [
+                m.strip().upper()
+                for m in re.split(r"[,;\s]+", raw_modes)
+                if m.strip().upper() in VALID_MODES
+            ]
+            stops = schedule[widx].setdefault("stops", [])
+            stops = [s for s in stops if int(s.get("site_id", -1)) != sid]
+            stops.append(
+                {
+                    "site_id": sid,
+                    "site_name": sname,
+                    "transport_modes": modes,
+                    "lines": [],
+                    "direction_code": None,
+                    "destination_filter": [],
+                }
+            )
+            schedule[widx]["stops"] = stops
+            self._save_config(cfg, settings)
+            msg = f"Added {sname} ({', '.join(modes) or 'ALL'}) to {schedule[widx]['name']}"
+
+        elif action == "remove_stop":
+            widx = int(payload.get("window_index", 0))
+            sidx = int(payload.get("stop_index", -1))
+            if 0 <= widx < len(schedule):
+                stops = schedule[widx].get("stops") or []
+                if 0 <= sidx < len(stops):
+                    removed = stops.pop(sidx)
+                    self._save_config(cfg, settings)
+                    msg = f"Removed {removed.get('site_name', 'stop')}"
+                else:
+                    msg = "Stop not found"
+            else:
+                msg = "Window not found"
+
+        elif action == "edit_stop_filters":
+            widx = int(payload.get("window_index", 0))
+            sidx = int(payload.get("stop_index", 0))
+            spec = str(payload.get("filter_spec") or "")
+            stop = schedule[widx]["stops"][sidx]
+            lines: list[str] = []
+            dests: list[str] = []
+            dir_code: int | None = None
+            for part in spec.split(";"):
+                if "=" not in part:
+                    continue
+                k, v = [x.strip() for x in part.split("=", 1)]
+                kl = k.lower()
+                if kl in {"line", "lines"}:
+                    lines = [x.strip() for x in v.split(",") if x.strip()]
+                elif kl in {"dest", "destination", "to"}:
+                    dests = [x.strip() for x in v.split(",") if x.strip()]
+                elif kl in {"dir", "direction", "direction_code"} and v.isdigit():
+                    dir_code = int(v)
+            stop["lines"] = lines
+            stop["destination_filter"] = dests
+            stop["direction_code"] = dir_code
+            self._save_config(cfg, settings)
+            msg = f"Updated filters for {stop.get('site_name', 'stop')}"
+
+        elif action == "add_window":
+            spec = str(payload.get("window_spec") or "").strip()
+            if not spec:
+                raise ValueError("Please provide 'Name | mon,tue,wed,thu,fri | 17:00-18:00'.")
+            new_win = self._parse_window_spec(spec)
+            schedule.append(new_win)
+            cfg["selected_window_index"] = len(schedule) - 1
+            self._save_config(cfg, settings)
+            msg = f"Added commute window '{new_win['name']}'"
+
+        elif action == "edit_window":
+            widx = int(payload.get("window_index", 0))
+            spec = str(payload.get("window_spec") or "").strip()
+            schedule[widx] = self._parse_window_spec(spec, fallback=schedule[widx])
+            self._save_config(cfg, settings)
+            msg = f"Updated window '{schedule[widx]['name']}'"
+
+        elif action == "select_window":
+            widx = max(0, min(len(schedule) - 1, int(payload.get("window_index", 0))))
+            cfg["selected_window_index"] = widx
+            self._save_config(cfg, settings)
+            msg = f"Target window set to '{schedule[widx]['name']}'"
+
+        elif action == "remove_window":
+            widx = int(payload.get("window_index", 0))
+            if len(schedule) > 1 and 0 <= widx < len(schedule):
+                removed = schedule.pop(widx)
+                cfg["selected_window_index"] = min(int(cfg.get("selected_window_index", 0)), len(schedule) - 1)
+                self._save_config(cfg, settings)
+                msg = f"Deleted window '{removed.get('name', 'window')}'"
+            else:
+                msg = "At least one commute window must remain"
+
+        else:
+            raise ValueError(f"Unknown stockholm_transit action: {action!r}")
+
+        return {
+            "message": msg,
+            "view": self.get_ui_state(now, settings),
+        }
+
+    def get_preview_scenarios(self) -> list[Scenario]:
+        return [
+            Scenario(
+                id="sl_ferry_80",
+                label="SL: Ferry 80 Nacka Strand",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="SL FERRY",
+                    summary="Commute window 'Morning office commute': SHIP 80 -> Nybroplan in 12 min (Nacka strand).",
+                    details="Next SL ferry 80 to Nybroplan departs in 12 min, then 42 min.",
+                    preferred_emotion="ferry_commute",
+                    info_line="80 Nybropl 12m,42m",
+                    fallback_captions=["Ferry 80 to Nybroplan: 12m, 42m. Smooth sailing!"],
+                ),
+            ),
+            Scenario(
+                id="sl_hurry_catch",
+                label="SL: Run For Bus/Ferry!",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="SL BUS",
+                    summary="Commute window 'Morning office commute': BUS 443 -> Slussen in 6 min.",
+                    details="Next bus leaves in 6 minutes (min walk 5m) - time to head out!",
+                    preferred_emotion="hurry_catch",
+                    info_line="443 Slussen 6m,14m",
+                    fallback_captions=["Grab your coat! Bus 443 to Slussen leaves in 6m."],
+                ),
+            ),
+            Scenario(
+                id="sl_metro_chill",
+                label="SL: Metro Commute",
+                plugin_id=self.manifest.id,
+                context=PluginContext(
+                    badge="SL METRO",
+                    summary="Commute window 'Evening commute': METRO 14 -> Morby C in 9 min.",
+                    details="Green/Red line metro departures.",
+                    preferred_emotion="bus_metro_wait",
+                    info_line="14 Morby C 9m,14m",
+                    fallback_captions=["Metro 14 to Morby C in 9m, then 14m."],
+                ),
+            ),
+        ]

@@ -1,0 +1,87 @@
+id: stockholm_transit
+name: Stockholm SL Transit
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: >-
+  Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram)
+  using the keyless Trafiklab SL Transport API. Features address-first nearby stop
+  discovery, multi-stop mode/line/destination filters, walk-time cutoff, and personal
+  commute schedules.
+setup_guide: |
+  Configure your personal SL commute right in the **SL Transit** tab (or via CLI):
+  1. Open the **SL Transit** tab, enter your home address, area, or coordinates (e.g. `Nacka strand` or `59.314, 18.163`) and click **Search Nearby Stops**.
+  2. Pick one or more stops within your walk radius and click **+ Add to Window ->** with your preferred transport modes (`SHIP`, `BUS`, `METRO`, `TRAIN`, `TRAM`).
+  3. Customize commute window days/hours and optional line or destination filters on the right.
+  4. Optional interactive terminal wizard:
+  ```bash
+  python3 plugins/stockholm_transit/scripts/setup_commute.py
+  ```
+changelog: >-
+  Initial v1.0.0 release with keyless SL Transport v1 API, address-first nearby stop
+  discovery (Web UI + CLI wizard), multi-window commute schedules, mode/line/direction/destination
+  filtering, walk-time cutoff, offline caching, and 4 animated 1-bit transit sloth sprites.
+enabled: true
+priority: 88
+ttl_seconds: 60
+ui_panel:
+  type: two_column_tracker
+  tab_label: SL Transit
+  subtitle: "Trafiklab SL v1 · address-first stop picker & commute schedule"
+  left_title: Find Nearby SL Stops
+  left_description: "Search your home address, neighborhood, or lat,lon to discover nearby SL piers, bus stops, and metro/train stations within walking distance."
+  right_title: Commute Schedule & Stops
+  right_description: "Configure your active commute windows (days + start/end time) and fine-tune transport modes, line numbers, or destination keywords."
+persona_hint: >-
+  You are ByteSloth keeping your human on time for their Stockholm SL commute
+  (ferry, bus, metro, train, or tram)! Be crisp, helpful, and playfully encouraging.
+  Only mention the exact line numbers, destinations, and departure minutes provided
+  in the context. Keep captions <= 70 plain ASCII chars.
+sprites:
+  ferry_commute:
+    description: "Cheerful hoodie sloth in a tiny captain cap waving with a steaming travel mug and water waves."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  bus_metro_wait:
+    description: "Alert hoodie sloth checking his wristwatch while holding an SL commuter card."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  hurry_catch:
+    description: "Energetic wide-eyed hoodie sloth jogging briskly with horizontal speed lines."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  transit_chill:
+    description: "Relaxed smiling hoodie sloth in chunky over-ear headphones enjoying commute music."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+settings:
+  - key: home_address
+    label: Home Address or Area
+    type: string
+    default: ""
+    description: "Optional human-readable address/area used as default in stop discovery (e.g. Nacka strand)."
+  - key: walk_radius_m
+    label: Walk Radius (meters)
+    type: number
+    default: 800
+    description: "Search radius in meters when discovering nearby SL stops around your home."
+  - key: min_walk_time_min
+    label: Minimum Walk Time (minutes)
+    type: number
+    default: 5
+    description: "Hide departures leaving sooner than this so only catchable rides appear."
+  - key: max_results
+    label: Max Departures Shown
+    type: number
+    default: 3
+    description: "Maximum upcoming departures formatted for the compact 2.13-inch e-ink display."
+  - key: poll_interval_active_sec
+    label: Active Poll Interval (seconds)
+    type: number
+    default: 60
+    description: "Refresh interval during active commute windows."
+  - key: poll_interval_idle_sec
+    label: Idle Poll Interval (seconds)
+    type: number
+    default: 900
+    description: "Check interval outside active commute windows (zero SL API calls while idle)."
+  - key: api_key
+    label: Optional Trafiklab API Key
+    type: string
+    default: ""
+    description: "Leave blank for keyless public SL Transport API; set only if using a custom proxy/key."

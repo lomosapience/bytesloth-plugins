@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-16T22:41:21+00:00",
+  "updated_at": "2026-12-17T15:54:44+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -84,6 +84,26 @@
       ]
     },
     {
+      "id": "stockholm_transit",
+      "name": "Stockholm SL Transit",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram) using the keyless Trafiklab SL Transport API. Features address-first nearby stop discovery, multi-stop mode/line/destination filters, walk-time cutoff, and personal commute schedules.",
+      "priority": 88,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release with keyless SL Transport v1 API, address-first nearby stop discovery (Web UI + CLI wizard), multi-window commute schedules, mode/line/direction/destination filtering, walk-time cutoff, offline caching, and 4 animated 1-bit transit sloth sprites.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/stockholm_transit-1.0.0.zip",
+      "sha256": "e00f7cfc91edd7c03c64a05f22fe7bc236b61388dffe0e04678f2909c17c7f46",
+      "size_bytes": 34851,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/stockholm_transit/sprites/ferry_commute/frame_0.png",
+      "sprites": [
+        "ferry_commute",
+        "bus_metro_wait",
+        "hurry_catch",
+        "transit_chill"
+      ]
+    },
+    {
       "id": "fc_barcelona",
       "name": "FC Barcelona Match Day",
       "version": "1.3.2",
@@ -128,6 +148,26 @@
       ]
     },
     {
+      "id": "solar_flare",
+      "name": "Solar Flare & Aurora Watch",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Monitors live NOAA SWPC space weather feeds for geomagnetic storms (Kp index and high-latitude aurora potential for Stockholm) and M/X-class solar flares.",
+      "priority": 82,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release with NOAA SWPC Kp index and solar flare alert parsing, persistent alert deduplication, Stockholm aurora hints, and 4 animated 1-bit space-weather sloth sprites.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/solar_flare-1.0.0.zip",
+      "sha256": "747f96861f287f84d299ec7bc93e8d38c538e8db4b64a400d2b6a966ab0cbacf",
+      "size_bytes": 25604,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/solar_flare/sprites/aurora_watch/frame_0.png",
+      "sprites": [
+        "aurora_watch",
+        "tinfoil_hat",
+        "radiation_alert",
+        "solar_calm"
+      ]
+    },
+    {
       "id": "biathlon",
       "name": "Biathlon World Cup",
       "version": "1.0.0",
@@ -145,6 +185,26 @@
         "firing",
         "exhausted",
         "victory"
+      ]
+    },
+    {
+      "id": "iss_overhead",
+      "name": "ISS Overhead Tracker",
+      "version": "1.0.0",
+      "min_core_version": "2.0.0",
+      "description": "Tracks the International Space Station in real time using keyless public telemetry and alerts ByteSloth when the ISS flies within range of your home coordinates, with local day/night twilight visibility awareness.",
+      "priority": 78,
+      "author": "lomosapience",
+      "changelog": "Initial v1.0.0 release with Haversine proximity detection, local solar twilight visibility classification, cooldown persistence, offline fallback, and 4 animated 1-bit space-sloth sprites.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/iss_overhead-1.0.0.zip",
+      "sha256": "4c78e5a39ee4e22b5e04602033f49ccdabf24e560a853d8b9deb5fcf0082ce65",
+      "size_bytes": 24956,
+      "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/iss_overhead/sprites/stargazing/frame_0.png",
+      "sprites": [
+        "stargazing",
+        "iss_flyby",
+        "space_helmet",
+        "day_pass"
       ]
     },
     {

@@ -1,0 +1,60 @@
+id: solar_flare
+name: Solar Flare & Aurora Watch
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: >-
+  Monitors live NOAA SWPC space weather feeds for geomagnetic storms (Kp index
+  and high-latitude aurora potential for Stockholm) and M/X-class solar flares.
+changelog: >-
+  Initial v1.0.0 release with NOAA SWPC Kp index and solar flare alert parsing,
+  persistent alert deduplication, Stockholm aurora hints, and 4 animated 1-bit
+  space-weather sloth sprites.
+enabled: true
+priority: 82
+ttl_seconds: 900
+persona_hint: >-
+  You are ByteSloth tracking solar flares and geomagnetic storms from NOAA SWPC!
+  For high Kp storms, excitedly mention Stockholm aurora potential; for M/X-class
+  solar flares, joke playfully about putting on a tinfoil hat and guarding your Wi-Fi.
+  Stick strictly to the Kp value and flare class provided. Keep captions <= 70 ASCII chars.
+sprites:
+  aurora_watch:
+    description: "Awed happy hoodie sloth gazing upward under wavy aurora borealis ribbons and stars."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  tinfoil_hat:
+    description: "Deadpan-smug hoodie sloth wearing a crinkled pointy tinfoil hat with tiny static sparks."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  radiation_alert:
+    description: "Dramatic wide-eyed hoodie sloth in protective goggles next to a bold solar-flare burst icon."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  solar_calm:
+    description: "Relaxed cool hoodie sloth wearing sunglasses next to a tiny smiling sun."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+settings:
+  - key: kp_threshold
+    label: Geomagnetic Kp Alert Threshold
+    type: number
+    default: 5.0
+    description: "Trigger geomagnetic storm / aurora alert at or above this Kp index (5.0 = G1 storm)."
+  - key: flare_classes
+    label: Alert Solar Flare Classes
+    type: list
+    default:
+      - "M"
+      - "X"
+    description: "One flare class letter per line to alert on (e.g. M, X)."
+  - key: poll_interval_sec
+    label: Poll Interval (seconds)
+    type: number
+    default: 900
+    description: "How often to fetch NOAA SWPC JSON feeds (default: 900s / 15 min)."
+  - key: cooldown_min
+    label: Geomagnetic Alert Cooldown (minutes)
+    type: number
+    default: 60
+    description: "Minimum quiet period between repeated Kp geomagnetic storm alerts."
+  - key: event_display_minutes
+    label: Alert Duration (minutes)
+    type: number
+    default: 15
+    description: "How many minutes a flare or aurora alert stays active on the e-ink screen."

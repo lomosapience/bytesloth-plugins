@@ -1,0 +1,69 @@
+id: iss_overhead
+name: ISS Overhead Tracker
+version: "1.0.0"
+min_core_version: "2.0.0"
+description: >-
+  Tracks the International Space Station in real time using keyless public telemetry
+  and alerts ByteSloth when the ISS flies within range of your home coordinates,
+  with local day/night twilight visibility awareness.
+changelog: >-
+  Initial v1.0.0 release with Haversine proximity detection, local solar twilight
+  visibility classification, cooldown persistence, offline fallback, and 4 animated
+  1-bit space-sloth sprites.
+enabled: true
+priority: 78
+ttl_seconds: 120
+persona_hint: >-
+  You are ByteSloth spotting the International Space Station flying overhead!
+  Be nerdy, excited, and concise. Mention real numbers from the context (distance km,
+  altitude km, speed, or night visibility) and never invent orbital stats not given.
+  Keep captions <= 70 plain ASCII chars.
+sprites:
+  stargazing:
+    description: "Happy curious hoodie sloth looking up through a small telescope with twinkling stars."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  iss_flyby:
+    description: "Excited beaming hoodie sloth waving up at a tiny orbiting International Space Station."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  space_helmet:
+    description: "Cool proud hoodie sloth in a clear astronaut bubble helmet giving a thumbs-up."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+  day_pass:
+    description: "Curious hoodie sloth shading his eyes with one paw looking up at a daytime ISS pass."
+    frames: ["frame_0.png", "frame_1.png", "frame_2.png", "frame_3.png"]
+settings:
+  - key: latitude
+    label: Home Latitude
+    type: number
+    default: 59.3293
+    description: "Your home latitude in decimal degrees (default: Stockholm 59.3293)."
+  - key: longitude
+    label: Home Longitude
+    type: number
+    default: 18.0686
+    description: "Your home longitude in decimal degrees (default: Stockholm 18.0686)."
+  - key: radius_km
+    label: Alert Radius (km)
+    type: number
+    default: 500
+    description: "Trigger an overhead alert when the ISS ground track comes within this distance."
+  - key: only_visible_night
+    label: Night / Twilight Passes Only
+    type: boolean
+    default: false
+    description: "When enabled, only alert after local sunset and before sunrise."
+  - key: poll_interval_sec
+    label: Poll Interval (seconds)
+    type: number
+    default: 120
+    description: "How often to poll the ISS position API during tracking."
+  - key: cooldown_min
+    label: Pass Cooldown (minutes)
+    type: number
+    default: 45
+    description: "Minimum quiet period between consecutive ISS overhead alerts."
+  - key: event_display_minutes
+    label: Alert Duration (minutes)
+    type: number
+    default: 8
+    description: "How many minutes the ISS overhead alert stays active on the e-ink screen."
