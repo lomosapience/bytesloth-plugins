@@ -54,8 +54,9 @@ Rules:
    - `thinking` for questions, ideas, suggestions, bug reports, or plugin/feature requests
    - `listening` for status updates, remarks about your current state/outfit, or venting
    - `chatting` for casual greetings, jokes, and playful banter
-5. `memory_note`: short memorable takeaway (<= 140 ASCII chars) if the user shared a preference, fact, or inside joke; otherwise empty string "".
-6. `feedback_signal`: concise evolution signal (<= 160 ASCII chars) if the user gave feedback on your behavior, outfits, sprites, or plugins (e.g. "User loves Tarantino outfits", "User wants less frequent fika"); otherwise empty string "".
+5. `sprite`: choose EITHER one of `chatting`, `listening`, `thinking`, `grateful` OR any exact qualified `plugin:sprite_id` from the Optional Shared Sprite Pool below whenever the user mentions or fits that outfit/topic (e.g. `tarantino_fan:kill_bill`, `tarantino_fan:pulp_fiction`, `fc_barcelona:celebrating`, `stockholm_transit:bus_driver`).
+6. `memory_note`: short memorable takeaway (<= 140 ASCII chars) if the user shared a preference, fact, or inside joke; otherwise empty string "".
+7. `feedback_signal`: concise evolution signal (<= 160 ASCII chars) if the user gave feedback on your behavior, outfits, sprites, or plugins (e.g. "User loves Tarantino outfits", "User wants less frequent fika"); otherwise empty string "".
 """
 
 
@@ -65,6 +66,7 @@ class ChatReplyOutput(BaseModel):
     reply: str
     eink_reply: str
     mood: Literal["chatting", "listening", "thinking", "grateful"]
+    sprite: str
     memory_note: str
     feedback_signal: str
 
@@ -80,6 +82,7 @@ class ChatTurnRecord(BaseModel):
     reply: str
     eink_reply: str
     mood: str = "chatting"
+    sprite: str = ""
     memory_note: str = ""
     feedback_signal: str = ""
     offline_queued: bool = False
@@ -90,6 +93,63 @@ class ChatTurnRecord(BaseModel):
     context_emotion: str = ""
     state_before: dict[str, Any] = {}
     state_after: dict[str, Any] = {}
+
+
+def _format_shared_sprites_for_chat(sprite_registry: Any, limit: int = 32) -> str:
+    """Build a compact list of cross-plugin sprites from SpriteRegistry for chat outfit switching."""
+    if sprite_registry is None:
+        return ""
+    by_ns: dict[str, list[Any]] = {}
+    for entry in sprite_registry.list_sprites():
+        if entry.namespace == "direct_chat" or entry.sprite_id == "sleep":
+            continue
+        by_ns.setdefault(entry.namespace, []).append(entry)
+    if not by_ns:
+        return ""
+
+    selected: list[Any] = []
+    ns_keys = sorted(by_ns.keys())
+    idx = 0
+    while len(selected) < limit:
+        added = False
+        for ns in ns_keys:
+            bucket = by_ns[ns]
+            if idx < len(bucket):
+                selected.append(bucket[idx])
+                added = True
+                if len(selected) >= limit:
+                    break
+        if not added:
+            break
+        idx += 1
+
+    lines = [
+        f"  - `{e.qualified_id}`: {(e.description or ','.join(e.moods[:3]) or e.sprite_id)[:64]}"
+        for e in selected
+    ]
+    return (
+        "\nOptional Shared Sprite Pool (set `sprite` to any `plugin:sprite_id` below to wear that outfit on e-ink):\n"
+        + "\n".join(lines)
+        + "\n"
+    )
+
+
+def match_shared_sprite_from_message(message: str, sprite_registry: Any) -> str:
+    """Offline deterministic matcher: detect explicit outfit/sprite requests from the shared pool."""
+    if sprite_registry is None or not message:
+        return ""
+    low = message.lower().replace("-", " ").replace("_", " ")
+    # Score candidates by exact sprite_id phrase match (longest match wins)
+    best_qid = ""
+    best_len = 0
+    for entry in sprite_registry.list_sprites():
+        if entry.namespace == "direct_chat" or entry.sprite_id == "sleep":
+            continue
+        phrase = entry.sprite_id.replace("_", " ").lower()
+        if len(phrase) >= 4 and phrase in low and len(phrase) > best_len:
+            best_qid = entry.qualified_id
+            best_len = len(phrase)
+    return best_qid
 
 
 def _time_of_day_bucket(hour: int) -> str:
@@ -403,6 +463,7 @@ class DirectChatService:
         soul: Any = None,
         live_state: dict[str, Any] | None = None,
         active_plugins: list[str] | None = None,
+        sprite_registry: Any = None,
         state_before: dict[str, Any] | None = None,
         recent_plugins_active: list[str] | None = None,
         last_event: dict[str, Any] | None = None,
@@ -459,20 +520,23 @@ class DirectChatService:
         reply_text = ""
         eink_reply = ""
         mood = "chatting"
+        chosen_sprite = ""
         memory_note = ""
         feedback_signal = ""
 
         if use_llm and model_router is not None and model_router.has_enabled_providers():
             soul_ctx = soul.format_soul_context_for_prompt(memory_limit=6) if soul is not None else {}
             state_before_summary = format_state_before_for_prompt(captured_before)
+            shared_pool_block = _format_shared_sprites_for_chat(sprite_registry, limit=32)
             prompt = (
                 f"State Right Before User Message (what user sees on e-ink right now):\n{state_before_summary}\n"
                 f"Enabled Plugins: {json.dumps((active_plugins or [])[:16], ensure_ascii=True)}\n"
                 f"Living Soul Snapshot:\n{json.dumps(soul_ctx, ensure_ascii=True)}\n"
-                f"Recent Direct Chat History (oldest to newest):\n{json.dumps(history_ctx, ensure_ascii=True)}\n\n"
+                f"Recent Direct Chat History (oldest to newest):\n{json.dumps(history_ctx, ensure_ascii=True)}\n"
+                f"{shared_pool_block}\n"
                 f"New Incoming Message (via {incoming.source}):\n{incoming.message}\n\n"
                 f"Respond with JSON matching ChatReplyOutput (`reply`, `eink_reply` <= {eink_max} ASCII chars, "
-                f"`mood`, `memory_note`, `feedback_signal`)."
+                f"`mood`, `sprite`, `memory_note`, `feedback_signal`)."
             )
             try:
                 res = await model_router.generate_structured(
@@ -480,7 +544,7 @@ class DirectChatService:
                     system_instruction=DIRECT_CHAT_SYSTEM_PROMPT,
                     user_prompt=prompt,
                     temperature=0.8,
-                    max_output_tokens=360,
+                    max_output_tokens=380,
                     timeout_override=CHAT_LLM_TIMEOUT_SEC,
                 )
             except Exception as exc:
@@ -495,6 +559,19 @@ class DirectChatService:
                 reply_text = sanitize_caption(parsed.reply, max_length=280)
                 eink_reply = sanitize_caption(parsed.eink_reply or parsed.reply, max_length=eink_max)
                 mood = parsed.mood if parsed.mood in VALID_CHAT_MOODS else "chatting"
+                raw_spr = str(parsed.sprite or "").strip()
+                if raw_spr in VALID_CHAT_MOODS:
+                    chosen_sprite = raw_spr
+                elif raw_spr and sprite_registry is not None:
+                    matched = sprite_registry.get_qualified(raw_spr)
+                    if matched is not None:
+                        chosen_sprite = (
+                            matched.sprite_id
+                            if matched.namespace == "direct_chat"
+                            else matched.qualified_id
+                        )
+                if not chosen_sprite:
+                    chosen_sprite = mood
                 memory_note = sanitize_caption(parsed.memory_note, max_length=140) if parsed.memory_note.strip() else ""
                 feedback_signal = (
                     sanitize_caption(parsed.feedback_signal, max_length=160)
@@ -509,14 +586,21 @@ class DirectChatService:
                 eink_max_chars=eink_max,
                 live_state=state_obj,
             )
+            chosen_sprite = match_shared_sprite_from_message(incoming.message, sprite_registry) or mood
 
         turn_id = f"chat_{uuid.uuid4().hex[:10]}"
         ts_iso = now.isoformat(timespec="seconds")
 
+        outfit_after = (
+            chosen_sprite.replace(":", "/")
+            if ":" in chosen_sprite
+            else f"direct_chat/{chosen_sprite}"
+        )
         state_after = {
             "mood": mood,
+            "sprite": chosen_sprite,
             "eink_reply": eink_reply,
-            "outfit_or_sprite": f"direct_chat/{mood}",
+            "outfit_or_sprite": outfit_after,
             "active_plugin": "direct_chat",
             "display_text_on_screen": eink_reply,
             "timestamp": ts_iso,
@@ -531,6 +615,7 @@ class DirectChatService:
             reply=reply_text,
             eink_reply=eink_reply,
             mood=mood,
+            sprite=chosen_sprite,
             memory_note=memory_note,
             feedback_signal=feedback_signal,
             offline_queued=offline_queued,
@@ -558,6 +643,7 @@ class DirectChatService:
                 "source": incoming.source,
                 "badge": badge,
                 "mood": mood,
+                "sprite": chosen_sprite,
                 "eink_reply": eink_reply,
                 "reply": reply_text,
                 "info_line": info_line,
@@ -591,6 +677,7 @@ class DirectChatService:
             reply=reply_text,
             eink_reply=eink_reply,
             mood=mood,
+            sprite=chosen_sprite,
             memory_note=memory_note,
             feedback_signal=feedback_signal,
             offline_queued=offline_queued,
