@@ -6,6 +6,7 @@ import copy
 import importlib.util
 import json
 import logging
+import re
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -54,7 +55,7 @@ Rules:
    - `thinking` for questions, ideas, suggestions, bug reports, or plugin/feature requests
    - `listening` for status updates, remarks about your current state/outfit, or venting
    - `chatting` for casual greetings, jokes, and playful banter
-5. `sprite`: choose EITHER one of `chatting`, `listening`, `thinking`, `grateful` OR any exact qualified `plugin:sprite_id` from the Optional Shared Sprite Pool below whenever the user mentions or fits that outfit/topic (e.g. `tarantino_fan:kill_bill`, `tarantino_fan:pulp_fiction`, `fc_barcelona:celebrating`, `stockholm_transit:bus_driver`).
+5. `sprite`: PREFER choosing a matching themed `plugin:sprite_id` from the Optional Shared Sprite Pool below whenever the user's message or recent topic connects to a film, sword/katana, sports team, transit, coffee/fika, hobby, or character outfit (e.g. `tarantino_fan:kill_bill`, `tarantino_fan:pulp_fiction`, `tarantino_fan:director_qt`, `fc_barcelona:celebrating`, `stockholm_transit:bus_driver`). Only fall back to the 4 generic chat sprites (`chatting`, `listening`, `thinking`, `grateful`) for plain small talk when no themed outfit fits.
 6. `memory_note`: short memorable takeaway (<= 140 ASCII chars) if the user shared a preference, fact, or inside joke; otherwise empty string "".
 7. `feedback_signal`: concise evolution signal (<= 160 ASCII chars) if the user gave feedback on your behavior, outfits, sprites, or plugins (e.g. "User loves Tarantino outfits", "User wants less frequent fika"); otherwise empty string "".
 """
@@ -95,61 +96,183 @@ class ChatTurnRecord(BaseModel):
     state_after: dict[str, Any] = {}
 
 
-def _format_shared_sprites_for_chat(sprite_registry: Any, limit: int = 32) -> str:
-    """Build a compact list of cross-plugin sprites from SpriteRegistry for chat outfit switching."""
+_CHAT_TOPIC_HINTS: dict[str, tuple[str, ...]] = {
+    "sword": ("kill_bill", "katana", "tarantino"),
+    "swords": ("kill_bill", "katana", "tarantino"),
+    "samurai": ("kill_bill", "katana", "tarantino"),
+    "katana": ("kill_bill", "tarantino"),
+    "bride": ("kill_bill", "tarantino"),
+    "butch": ("pulp_fiction", "tarantino"),
+    "vincent": ("pulp_fiction", "tarantino"),
+    "royale": ("pulp_fiction", "tarantino"),
+    "briefcase": ("pulp_fiction", "tarantino"),
+    "tarantino": ("tarantino_fan", "director_qt", "pulp_fiction", "kill_bill"),
+    "quentin": ("tarantino_fan", "director_qt"),
+    "movie": ("tarantino_fan", "director_qt"),
+    "movies": ("tarantino_fan", "director_qt"),
+    "cinema": ("tarantino_fan", "director_qt"),
+    "cowboy": ("django", "tarantino_fan"),
+    "western": ("django", "tarantino_fan"),
+    "hollywood": ("hollywood_1969", "tarantino_fan"),
+    "basterds": ("inglourious", "tarantino_fan"),
+    "jackie": ("jackie_brown", "tarantino_fan"),
+    "reservoir": ("reservoir_dogs", "tarantino_fan"),
+    "barca": ("fc_barcelona", "celebrating"),
+    "barcelona": ("fc_barcelona", "celebrating"),
+    "madrid": ("fc_barcelona", "nervous"),
+    "football": ("fc_barcelona",),
+    "fika": ("swedish_fika", "fika_cozy", "coffee"),
+    "coffee": ("coffee", "idle_coffee", "swedish_fika"),
+    "bus": ("stockholm_transit", "bus_driver"),
+    "ferry": ("stockholm_transit", "ferry_pirate", "captain_wheel"),
+    "pirate": ("ferry_pirate", "stockholm_transit"),
+    "guitar": ("daily_hobbies", "guitar_jam"),
+    "game": ("daily_hobbies", "console_gaming"),
+    "workout": ("daily_hobbies", "workout_sweat"),
+    "vinyl": ("weekend_dj", "dj_scratch"),
+    "space": ("iss_overhead", "stargazing"),
+    "aurora": ("solar_flare", "aurora_watch"),
+}
+
+
+def _fallback_rank_sprites(
+    sprite_registry: Any, query_text: str, limit: int = 24, rotation_seed: int = 0
+) -> list[Any]:
+    """Self-contained relevance + rotated fallback scorer when running on older core without `rank_sprites`."""
+    pool = [
+        e
+        for e in sprite_registry.list_sprites()
+        if e.namespace != "direct_chat" and e.sprite_id != "sleep"
+    ]
+    if not pool:
+        return []
+
+    low_q = (query_text or "").lower().replace("-", " ").replace("_", " ")
+    raw_words = {w for w in re.findall(r"[a-z0-9_]+", low_q) if len(w) >= 3}
+    tokens = set(raw_words)
+    for w in raw_words:
+        for syn in _CHAT_TOPIC_HINTS.get(w, ()):
+            tokens.add(syn)
+            for part in syn.split("_"):
+                if len(part) >= 3:
+                    tokens.add(part)
+
+    scored: list[tuple[int, Any]] = []
+    for e in pool:
+        sc = 0
+        phrase = e.sprite_id.replace("_", " ").lower()
+        if len(phrase) >= 4 and phrase in low_q:
+            sc += 18
+        if e.sprite_id.lower() in tokens:
+            sc += 14
+        if e.namespace.lower() in tokens:
+            sc += 9
+        sid_parts = {p for p in e.sprite_id.lower().split("_") if len(p) >= 3}
+        desc_words = {w for w in re.findall(r"[a-z0-9]+", (e.description or "").lower()) if len(w) >= 3}
+        sc += 6 * len(tokens & sid_parts)
+        sc += 5 * len(tokens & set(e.moods))
+        sc += 5 * len(tokens & set(e.tags))
+        sc += 3 * len(tokens & desc_words)
+        if sc > 0:
+            scored.append((sc, e))
+
+    scored.sort(key=lambda pair: (-pair[0], pair[1].qualified_id))
+    selected: list[Any] = []
+    seen_q: set[str] = set()
+    for _, e in scored[: max(8, int(limit * 0.75))]:
+        selected.append(e)
+        seen_q.add(e.qualified_id)
+
+    by_ns: dict[str, list[Any]] = {}
+    for e in sorted(pool, key=lambda x: (x.namespace, x.sprite_id)):
+        if e.qualified_id not in seen_q:
+            by_ns.setdefault(e.namespace, []).append(e)
+    ns_keys = sorted(by_ns.keys())
+    if ns_keys:
+        shift = abs(int(rotation_seed)) % len(ns_keys)
+        ns_keys = ns_keys[shift:] + ns_keys[:shift]
+        idx = 0
+        while len(selected) < limit:
+            added = False
+            for ns in ns_keys:
+                bucket = by_ns[ns]
+                if idx < len(bucket):
+                    cand = bucket[(idx + abs(int(rotation_seed))) % len(bucket)]
+                    if cand.qualified_id not in seen_q:
+                        selected.append(cand)
+                        seen_q.add(cand.qualified_id)
+                        added = True
+                        if len(selected) >= limit:
+                            break
+            if not added:
+                break
+            idx += 1
+    return selected[:limit]
+
+
+def _format_shared_sprites_for_chat(
+    sprite_registry: Any,
+    query_text: str = "",
+    limit: int = 24,
+    rotation_seed: int = 0,
+) -> str:
+    """Build a relevance-ranked list of cross-plugin sprites from SpriteRegistry for chat outfit switching."""
     if sprite_registry is None:
         return ""
-    by_ns: dict[str, list[Any]] = {}
-    for entry in sprite_registry.list_sprites():
-        if entry.namespace == "direct_chat" or entry.sprite_id == "sleep":
-            continue
-        by_ns.setdefault(entry.namespace, []).append(entry)
-    if not by_ns:
+    if hasattr(sprite_registry, "rank_sprites"):
+        selected = sprite_registry.rank_sprites(
+            query_text=query_text,
+            exclude_namespaces={"direct_chat"},
+            exclude_sprite_ids={"sleep"},
+            limit=limit,
+            rotation_seed=rotation_seed,
+        )
+    else:
+        selected = _fallback_rank_sprites(
+            sprite_registry, query_text=query_text, limit=limit, rotation_seed=rotation_seed
+        )
+    if not selected:
         return ""
 
-    selected: list[Any] = []
-    ns_keys = sorted(by_ns.keys())
-    idx = 0
-    while len(selected) < limit:
-        added = False
-        for ns in ns_keys:
-            bucket = by_ns[ns]
-            if idx < len(bucket):
-                selected.append(bucket[idx])
-                added = True
-                if len(selected) >= limit:
-                    break
-        if not added:
-            break
-        idx += 1
-
     lines = [
-        f"  - `{e.qualified_id}`: {(e.description or ','.join(e.moods[:3]) or e.sprite_id)[:64]}"
+        f"  - `{e.qualified_id}`: {(e.description or ','.join(e.moods[:3]) or e.sprite_id)[:68]}"
         for e in selected
     ]
     return (
-        "\nOptional Shared Sprite Pool (set `sprite` to any `plugin:sprite_id` below to wear that outfit on e-ink):\n"
+        "\nOptional Shared Sprite Pool (PREFER setting `sprite` to the best matching `plugin:sprite_id` below to wear that outfit on e-ink!):\n"
         + "\n".join(lines)
         + "\n"
     )
 
 
 def match_shared_sprite_from_message(message: str, sprite_registry: Any) -> str:
-    """Offline deterministic matcher: detect explicit outfit/sprite requests from the shared pool."""
+    """Offline deterministic matcher: detect explicit outfit/topic requests from the shared pool."""
     if sprite_registry is None or not message:
         return ""
+    if hasattr(sprite_registry, "score_sprite"):
+        best_qid = ""
+        best_score = 0
+        for entry in sprite_registry.list_sprites():
+            if entry.namespace == "direct_chat" or entry.sprite_id == "sleep":
+                continue
+            sc = int(sprite_registry.score_sprite(entry, message))
+            if sc > best_score:
+                best_score = sc
+                best_qid = entry.qualified_id
+        return best_qid if best_score >= 9 else ""
+
+    ranked = _fallback_rank_sprites(sprite_registry, query_text=message, limit=1)
+    if not ranked:
+        return ""
+    # Confirm an actual keyword hit (not arbitrary fallback)
     low = message.lower().replace("-", " ").replace("_", " ")
-    # Score candidates by exact sprite_id phrase match (longest match wins)
-    best_qid = ""
-    best_len = 0
-    for entry in sprite_registry.list_sprites():
-        if entry.namespace == "direct_chat" or entry.sprite_id == "sleep":
-            continue
-        phrase = entry.sprite_id.replace("_", " ").lower()
-        if len(phrase) >= 4 and phrase in low and len(phrase) > best_len:
-            best_qid = entry.qualified_id
-            best_len = len(phrase)
-    return best_qid
+    top = ranked[0]
+    phrase = top.sprite_id.replace("_", " ").lower()
+    if (len(phrase) >= 4 and phrase in low) or any(
+        w in low for w, syns in _CHAT_TOPIC_HINTS.items() if top.sprite_id in syns or top.namespace in syns
+    ):
+        return top.qualified_id
+    return ""
 
 
 def _time_of_day_bucket(hour: int) -> str:
@@ -527,7 +650,12 @@ class DirectChatService:
         if use_llm and model_router is not None and model_router.has_enabled_providers():
             soul_ctx = soul.format_soul_context_for_prompt(memory_limit=6) if soul is not None else {}
             state_before_summary = format_state_before_for_prompt(captured_before)
-            shared_pool_block = _format_shared_sprites_for_chat(sprite_registry, limit=32)
+            recent_chat_text = " ".join(t.user_message for t in recent_turns[-2:])
+            pool_query = f"{incoming.message} {recent_chat_text}"
+            rot_seed = int(getattr(getattr(soul, "identity", None), "total_thoughts", 0) or 0) + len(recent_turns)
+            shared_pool_block = _format_shared_sprites_for_chat(
+                sprite_registry, query_text=pool_query, limit=24, rotation_seed=rot_seed
+            )
             prompt = (
                 f"State Right Before User Message (what user sees on e-ink right now):\n{state_before_summary}\n"
                 f"Enabled Plugins: {json.dumps((active_plugins or [])[:16], ensure_ascii=True)}\n"
