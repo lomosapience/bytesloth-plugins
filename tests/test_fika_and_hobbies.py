@@ -70,7 +70,7 @@ def test_swedish_fika_v110_sprites_rotation_and_shared_winter_slots() -> None:
 
 def test_daily_hobbies_v100_sprites_rotation_and_toggles() -> None:
     plugin, _ = _load_plugin("daily_hobbies")
-    assert plugin.manifest.version == "1.0.0"
+    assert plugin.manifest.version == "1.0.1"
     assert len(plugin.manifest.sprites) == 4
 
     for em in ("workout_gym", "yoga_stretch", "console_gaming", "guitar_jam"):

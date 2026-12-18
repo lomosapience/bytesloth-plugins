@@ -1,6 +1,6 @@
 id: stockholm_transit
 name: Stockholm SL Transit
-version: "1.4.1"
+version: "1.4.2"
 min_core_version: "2.0.0"
 description: >-
   Highly customizable Stockholm SL commuter departures (ferry, bus, metro, train, tram)

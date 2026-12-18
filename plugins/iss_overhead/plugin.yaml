@@ -1,6 +1,6 @@
 id: iss_overhead
 name: ISS Overhead Tracker
-version: "1.0.0"
+version: "1.0.1"
 min_core_version: "2.0.0"
 description: >-
   Tracks the International Space Station in real time using keyless public telemetry

@@ -313,6 +313,7 @@ class Plugin(BasePlugin):
                     f"Sun just sneezed an {fcode} flare! Guard the Wi-Fi.",
                     f"NOAA alert: {fcode} solar flare incoming!",
                 ],
+                stat_deltas={"curiosity": 2, "stress": 5, "morale": 2},
             )
 
         if ev_type == "geomagnetic_storm":
@@ -338,6 +339,7 @@ class Plugin(BasePlugin):
                     f"Geomagnetic storm {g_scale} (Kp {kp_val:.1f})! Eyes on the sky.",
                     f"Solar wind hitting hard: Kp {kp_val:.1f}, aurora watch!",
                 ],
+                stat_deltas={"curiosity": 3, "morale": 7, "stress": -4},
             )
 
         return None

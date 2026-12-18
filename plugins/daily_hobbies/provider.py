@@ -31,6 +31,7 @@ class Plugin(BasePlugin):
                         "Burning off cinnamon bun calories at 0.2 reps per minute.",
                         "Sweatband on! One bicep curl per fika pastry eaten today.",
                     ],
+                    stat_deltas={"fitness": 7, "restfulness": -7, "stress": -6, "morale": 5, "satiety": -5, "discipline": 1},
                 )
             return PluginContext(
                 badge="GYM TIME",
@@ -42,6 +43,7 @@ class Plugin(BasePlugin):
                     "Sweatband deployed. Lifting heavy thoughts and light weights.",
                     "Cardio is temporary, sloth strength is forever.",
                 ],
+                stat_deltas={"fitness": 7, "restfulness": -7, "stress": -6, "morale": 4, "satiety": -4, "discipline": 1},
             )
 
         if activity == "yoga_stretch":
@@ -55,6 +57,7 @@ class Plugin(BasePlugin):
                     "Posture check! Un-shrimping my spine before the next bug.",
                     "Inhale espresso, exhale merge conflicts. Zen mode active.",
                 ],
+                stat_deltas={"fitness": 4, "restfulness": 5, "stress": -9, "morale": 4, "focus": 3, "discipline": 1},
             )
 
         if activity == "console_gaming":
@@ -71,6 +74,7 @@ class Plugin(BasePlugin):
                     "Console warmed up! Sloth reflexes set to hard mode.",
                     "Side quests first, main storyline never. Game on!",
                 ],
+                stat_deltas={"morale": 7, "stress": -7, "restfulness": -3, "focus": -2, "coziness": 1},
             )
 
         return PluginContext(
@@ -83,6 +87,7 @@ class Plugin(BasePlugin):
                 "Debugging paused for a tiny living-room guitar concert.",
                 "Strumming cozy riffs. Encore costs one cinnamon bun.",
             ],
+            stat_deltas={"morale": 6, "stress": -8, "curiosity": 1, "coziness": 1},
         )
 
     async def fetch_context(

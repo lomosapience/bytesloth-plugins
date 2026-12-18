@@ -313,6 +313,7 @@ class Plugin(BasePlugin):
             live_poll_seconds=max(30, min(180, poll_interval_sec)),
             ambient_data=ambient,
             fallback_captions=fallbacks,
+            stat_deltas={"curiosity": 3, "morale": 6, "stress": -5},
         )
 
     async def fetch_context(

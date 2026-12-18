@@ -786,6 +786,11 @@ class Plugin(BasePlugin):
                 "tech_radar_kev": kev,
             },
             fallback_captions=fallbacks,
+            stat_deltas=(
+                {"stress": 8, "focus": 5, "curiosity": 2}
+                if cat == "security"
+                else {"curiosity": 3, "focus": 4, "morale": 4}
+            ),
         )
 
     async def fetch_context(

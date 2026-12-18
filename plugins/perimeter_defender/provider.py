@@ -393,6 +393,7 @@ class Plugin(BasePlugin):
                     f"Shield up! Exposed service on {host}:{port}.",
                     f"Perimeter alert: lock down {host}:{port} soon.",
                 ],
+                stat_deltas={"stress": 10, "focus": 5, "morale": -4},
             )
 
         if ev_type == "risk_warning":
@@ -416,6 +417,7 @@ class Plugin(BasePlugin):
                     f"Perimeter check: review {host}:{port} in Admin UI.",
                     f"Watchman note: {host}:{port} popped up in audit.",
                 ],
+                stat_deltas={"stress": 5, "focus": 4, "curiosity": 1},
             )
 
         if ev_type == "shield_patched":
@@ -439,6 +441,7 @@ class Plugin(BasePlugin):
                     f"Shield polished! Grade {grade} ({score}/100) perimeter.",
                     f"Risk closed! Coffee tastes better on a Grade {grade} LAN.",
                 ],
+                stat_deltas={"stress": -8, "morale": 7, "discipline": 1},
             )
 
         return None
