@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-18T00:07:06+00:00",
+  "updated_at": "2026-12-18T11:15:47+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -26,15 +26,15 @@
     {
       "id": "direct_chat",
       "name": "Direct Chat",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "min_core_version": "2.0.0",
-      "description": "Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional outbound long-polling Telegram Bot). Updates the 250x122 e-ink screen immediately, can wear any outfit from the shared SpriteRegistry pool, and feeds conversation feedback directly into Soul memories and Evolution.",
+      "description": "Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional outbound long-polling Telegram Bot). Updates the 250x122 e-ink screen immediately, picks relevance-ranked outfits from the shared SpriteRegistry pool, and feeds conversation feedback directly into Soul memories and Evolution.",
       "priority": 95,
       "author": "lomosapience",
-      "changelog": "v1.1.0: Integrated shared SpriteRegistry pool selection into Direct Chat \u2014 both LLM replies (`ChatReplyOutput.sprite`) and offline fallback keyword matching can now borrow and wear any installed plugin outfit (e.g. `tarantino_fan:kill_bill`, `fc_barcelona:celebrating`) directly on the 250x122 e-ink screen.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.0.zip",
-      "sha256": "52f4e8438cfed65e520b6eb5022e005025eccb23479a119463b6d88f37ede9f6",
-      "size_bytes": 46087,
+      "changelog": "v1.1.1: Upgraded Direct Chat shared-sprite selection to relevance-ranked + rotated lookup across 100+ sprite pools (fixing alphabetical starvation of tarantino_fan, swedish_fika, stockholm_transit, etc.) and strengthened LLM + offline topic matching (e.g. samurai swords -> kill_bill, Butch -> pulp_fiction, Real Madrid -> fc_barcelona).",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.1.zip",
+      "sha256": "4789707f254e81543e7b1d692c7890fc75fa4b92b10a6b984b42450b835d749d",
+      "size_bytes": 47683,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/direct_chat/sprites/chatting/frame_0.png",
       "sprites": [
         "chatting",

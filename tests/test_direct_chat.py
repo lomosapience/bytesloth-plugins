@@ -276,18 +276,18 @@ def test_direct_chat_registry_plugin_end_to_end_via_generic_runtime(tmp_path: Pa
         assert chat_prompts and f"{pre_plugin}/{pre_emotion}" in chat_prompts[-1]
         assert "Optional Shared Sprite Pool" in chat_prompts[-1]
 
-        # 2. Offline fallback persists state_before & state_after AND matches shared outfit keywords offline!
+        # 2. Offline fallback persists state_before & state_after AND matches shared outfit keywords/topics offline!
         llm_state["online"] = False
         r_off = client.post(
             "/api/chat",
-            json={"message": "Put on your pulp fiction outfit and add a wind warning feature", "source": "web_admin"},
+            json={"message": "Do you like samurai swords? Also add a wind warning feature", "source": "web_admin"},
         )
         assert r_off.status_code == 200
         off = r_off.json()
         assert off["offline_queued"] is True
-        assert off["sprite"] == "tarantino_fan:pulp_fiction"
+        assert off["sprite"] == "tarantino_fan:kill_bill"
         assert off["state_before"]["outfit_or_sprite"] == "direct_chat/tarantino_fan:kill_bill"
-        assert off["state_after"]["outfit_or_sprite"] == "tarantino_fan/pulp_fiction"
+        assert off["state_after"]["outfit_or_sprite"] == "tarantino_fan/kill_bill"
 
         # 3. GET /api/chat/history & embedded UI page & action bridge
         r_hist = client.get("/api/chat/history?limit=20")
