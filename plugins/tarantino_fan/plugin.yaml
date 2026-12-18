@@ -1,6 +1,6 @@
 id: tarantino_fan
 name: Tarantino Cinema Club
-version: "1.1.0"
+version: "1.1.1"
 min_core_version: "2.0.0"
 description: >-
   Low-noise, high-personality cinema plugin with daily curated Tarantino quotes,

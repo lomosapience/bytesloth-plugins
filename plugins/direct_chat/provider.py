@@ -155,6 +155,17 @@ class Plugin(BasePlugin):
                 force_full=False,
             )
             frame_dict = pushed.get("frame") if isinstance(pushed, dict) else None
+            apply_deltas_fn = getattr(rt, "apply_stat_deltas", None)
+            if callable(apply_deltas_fn):
+                chat_deltas: dict[str, int] = {"social": 8, "morale": 5, "stress": -4, "curiosity": 1}
+                if reply.mood == "grateful":
+                    chat_deltas["morale"] = 7
+                elif reply.mood == "thinking":
+                    chat_deltas["focus"] = 3
+                try:
+                    apply_deltas_fn(chat_deltas, source=f"direct_chat:{incoming.source}")
+                except Exception as exc:
+                    logger.debug("direct_chat stat delta update skipped: %s", exc)
 
         chat_out = reply.model_dump()
         chat_out["frame"] = frame_dict
@@ -192,6 +203,7 @@ class Plugin(BasePlugin):
             event_signature=sig,
             live_poll_seconds=15,
             autonomous=True,
+            stat_deltas={"social": 5, "morale": 3, "stress": -2},
         )
 
     def get_ui_state(self, now: datetime, settings: dict[str, Any]) -> dict[str, Any]:

@@ -401,6 +401,7 @@ class Plugin(BasePlugin):
             info_line=info_line,
             event_signature=sig,
             fallback_captions=[caption] if caption else ["Cue the 35mm reel and spin some 70s vinyl."],
+            stat_deltas={"morale": 6, "stress": -6, "curiosity": 1, "coziness": 1},
         )
 
     async def fetch_context(

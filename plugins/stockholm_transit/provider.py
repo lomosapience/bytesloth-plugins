@@ -803,6 +803,11 @@ class Plugin(BasePlugin):
             info_line=info_line,
             event_signature=sig,
             live_poll_seconds=poll_active,
+            stat_deltas=(
+                {"fitness": 3, "restfulness": -4, "stress": 5}
+                if emotion == "hurry_catch"
+                else {"fitness": 3, "restfulness": -2, "focus": 2}
+            ),
             ambient_data={
                 "transit_window": str(active_win.get("name") or "Commute"),
                 "next_line": soonest["line"],
