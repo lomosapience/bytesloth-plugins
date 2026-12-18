@@ -44,6 +44,7 @@ class OutgoingReply(BaseModel):
     reply: str
     eink_reply: str
     mood: str = "chatting"
+    sprite: str = ""
     memory_note: str = ""
     feedback_signal: str = ""
     offline_queued: bool = False

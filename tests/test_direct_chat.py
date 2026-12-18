@@ -189,8 +189,9 @@ def test_telegram_channel_strict_allowlist_and_long_polling(tmp_path: Path, monk
 def test_direct_chat_registry_plugin_end_to_end_via_generic_runtime(tmp_path: Path) -> None:
     plugins_dir = tmp_path / "plugins"
     shutil.copytree(CORE_ROOT / "plugins", plugins_dir)
-    # Install `direct_chat` as an external registry plugin into plugins_dir
+    # Install `direct_chat` AND `tarantino_fan` as external registry plugins into plugins_dir
     shutil.copytree(PLUGIN_DIR, plugins_dir / "direct_chat")
+    shutil.copytree(REGISTRY_ROOT / "plugins" / "tarantino_fan", plugins_dir / "tarantino_fan")
 
     llm_state = {"online": True}
     captured_prompts: list[str] = []
@@ -206,9 +207,10 @@ def test_direct_chat_registry_plugin_end_to_end_via_generic_runtime(tmp_path: Pa
             captured_prompts.append(prompt)
             if "ChatReplyOutput" in prompt:
                 reply_obj = {
-                    "reply": "Glad you dig the new sprites! I will keep rotating outfits all week.",
-                    "eink_reply": "Glad you dig the sprites! Rotating outfits all week.",
+                    "reply": "Glad you dig the Tarantino look! Putting on the Kill Bill tracksuit right now.",
+                    "eink_reply": "Kill Bill tracksuit on! Ready for action.",
                     "mood": "grateful",
+                    "sprite": "tarantino_fan:kill_bill",
                     "memory_note": "Owner loves the new Tarantino e-ink sprites.",
                     "feedback_signal": "Owner loves Tarantino sprites and wants more cinema outfits.",
                 }
@@ -253,36 +255,39 @@ def test_direct_chat_registry_plugin_end_to_end_via_generic_runtime(tmp_path: Pa
         pre_emotion = service._current_frame.emotion
         pre_caption = service._current_frame.caption
 
-        # 1. Live LLM chat via POST /api/chat
+        # 1. Live LLM chat via POST /api/chat borrows `tarantino_fan:kill_bill` from shared SpriteRegistry!
         r_chat = client.post(
             "/api/chat",
-            json={"message": "Awesome Tarantino sprites today!", "source": "web_admin"},
+            json={"message": "Awesome Tarantino sprites today! Put on Kill Bill!", "source": "web_admin"},
         )
         assert r_chat.status_code == 200
         data = r_chat.json()
         assert data["used_llm"] is True
         assert data["offline_queued"] is False
         assert data["mood"] == "grateful"
+        assert data["sprite"] == "tarantino_fan:kill_bill"
         assert data["frame"]["plugin_id"] == "direct_chat"
-        assert data["frame"]["emotion"] == "grateful"
+        assert data["frame"]["emotion"] == "tarantino_fan:kill_bill"
         assert data["state_before"]["outfit_or_sprite"] == f"{pre_plugin}/{pre_emotion}"
         assert data["state_before"]["display_text_on_screen"] == pre_caption
-        assert data["state_after"]["outfit_or_sprite"] == "direct_chat/grateful"
+        assert data["state_after"]["outfit_or_sprite"] == "tarantino_fan/kill_bill"
 
         chat_prompts = [p for p in captured_prompts if "ChatReplyOutput" in p]
         assert chat_prompts and f"{pre_plugin}/{pre_emotion}" in chat_prompts[-1]
+        assert "Optional Shared Sprite Pool" in chat_prompts[-1]
 
-        # 2. Offline fallback persists state_before & state_after cleanly
+        # 2. Offline fallback persists state_before & state_after AND matches shared outfit keywords offline!
         llm_state["online"] = False
         r_off = client.post(
             "/api/chat",
-            json={"message": "Please add a wind warning feature", "source": "web_admin"},
+            json={"message": "Put on your pulp fiction outfit and add a wind warning feature", "source": "web_admin"},
         )
         assert r_off.status_code == 200
         off = r_off.json()
         assert off["offline_queued"] is True
-        assert off["state_before"]["outfit_or_sprite"] == "direct_chat/grateful"
-        assert off["state_after"]["outfit_or_sprite"] == "direct_chat/thinking"
+        assert off["sprite"] == "tarantino_fan:pulp_fiction"
+        assert off["state_before"]["outfit_or_sprite"] == "direct_chat/tarantino_fan:kill_bill"
+        assert off["state_after"]["outfit_or_sprite"] == "tarantino_fan/pulp_fiction"
 
         # 3. GET /api/chat/history & embedded UI page & action bridge
         r_hist = client.get("/api/chat/history?limit=20")

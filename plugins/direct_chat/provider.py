@@ -117,6 +117,7 @@ class Plugin(BasePlugin):
         active_plugins = rt.get_enabled_plugin_ids() if rt is not None else []
         model_router = rt.model_router if rt is not None else None
         soul = rt.soul if rt is not None else None
+        sprite_registry = getattr(rt, "sprite_registry", None) if rt is not None else None
 
         svc = self._service(settings)
         reply = await svc.handle_message(
@@ -125,6 +126,7 @@ class Plugin(BasePlugin):
             model_router=model_router,
             soul=soul,
             active_plugins=active_plugins,
+            sprite_registry=sprite_registry,
             state_before=state_before,
             now_local=now_local,
         )
@@ -138,7 +140,7 @@ class Plugin(BasePlugin):
             )
             pushed = await rt.push_frame(
                 plugin_id=self.manifest.id,
-                emotion=reply.mood,
+                emotion=reply.sprite or reply.mood,
                 caption=reply.eink_reply,
                 badge=badge,
                 info_line=info_line,
@@ -166,9 +168,11 @@ class Plugin(BasePlugin):
         if not overlay:
             return None
 
-        mood = str(overlay.get("mood") or "chatting")
-        if mood not in self.manifest.sprites:
-            mood = "chatting"
+        chosen = str(overlay.get("sprite") or overlay.get("mood") or "chatting")
+        sprite_reg = getattr(self.runtime, "sprite_registry", None) if self.runtime else None
+        if chosen not in self.manifest.sprites:
+            if not (sprite_reg is not None and sprite_reg.get_qualified(chosen) is not None):
+                chosen = "chatting"
         eink_reply = str(overlay.get("eink_reply") or "Heard you!")
         badge = str(overlay.get("badge") or "CHAT")[:12]
         info_line = str(overlay.get("info_line") or "DIRECT CHAT")[:22]
@@ -178,10 +182,10 @@ class Plugin(BasePlugin):
             badge=badge,
             summary=f"Direct Chat active ({overlay.get('source', 'web_admin')}): {eink_reply}",
             details=(
-                f"Direct Chat reply overlay is active. MUST choose emotion='{mood}' "
+                f"Direct Chat reply overlay is active. MUST choose emotion='{chosen}' "
                 f"and keep caption crisp (<= 70 ASCII chars)."
             ),
-            preferred_emotion=mood,
+            preferred_emotion=chosen,
             info_line=info_line,
             fallback_captions=[eink_reply],
             triggers_costume=True,
