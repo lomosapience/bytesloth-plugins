@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-22T19:22:53+00:00",
+  "updated_at": "2026-12-22T21:29:02+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -26,15 +26,15 @@
     {
       "id": "direct_chat",
       "name": "Direct Chat",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "min_core_version": "2.0.0",
       "description": "Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional outbound long-polling Telegram Bot). Updates the 250x122 e-ink screen immediately, picks relevance-ranked outfits from the shared SpriteRegistry pool, and feeds conversation feedback directly into Soul memories and Evolution.",
       "priority": 95,
       "author": "lomosapience",
-      "changelog": "v1.1.4: Added Telegram Bot support for stickers, animated dice emojis, media captions, and message reactions, and preserved Unicode emojis in Telegram/Web replies while keeping e-ink screen captions strictly ASCII (showing `[EMOJI]` on the header for emoji-only messages).",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.4.zip",
-      "sha256": "93c8d3b1efcee1d15ee40f9db12d2e108090c94234d73eaabbaf2e89dd8eccbe",
-      "size_bytes": 49027,
+      "changelog": "v1.1.5: Telegram replies now send ByteSloth's animated 4-frame portrait sprite GIF with the reply attached as caption via `sendAnimation` (caching Telegram `file_id`s and falling back automatically to `sendMessage`, toggleable via `telegram_send_sprite_animation`).",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.5.zip",
+      "sha256": "4ae3fb2a8619590a38735a79974714a8bbb8d1c940134f1dc021d49db2c4f280",
+      "size_bytes": 50738,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/direct_chat/sprites/chatting/frame_0.png",
       "sprites": [
         "chatting",

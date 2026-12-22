@@ -499,3 +499,103 @@ def test_telegram_emojis_stickers_dice_reactions_and_unicode_replies(
     overlay = svc.store.load_active_overlay()
     assert overlay is not None
     assert overlay["info_line"] == "TG: [EMOJI]"
+
+
+def test_telegram_animated_sprite_gif_caching_and_fallback(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import io
+
+    ch = _load_mod("test_dc_channels_anim", PLUGIN_DIR / "channels.py")
+    cs = _load_mod("test_dc_service_anim", PLUGIN_DIR / "chat_service.py")
+    monkeypatch.setenv("BYTESLOTH_TG_TOKEN", "fake-bot-token")
+
+    frames = tuple(sorted((PLUGIN_DIR / "sprites" / "chatting").glob("frame_*.png")))
+    assert len(frames) == 4
+    gif_bytes = ch.build_sprite_gif_bytes(frames, scale=2, pad=8, duration_ms=330)
+    with Image.open(io.BytesIO(gif_bytes)) as im:
+        assert im.format == "GIF"
+        assert im.n_frames == 4
+        assert im.size == (232, 236)
+
+    poll_batch = {"step": 0, "fail_anim": False}
+    anim_requests: list[dict[str, Any]] = []
+    text_requests: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/getUpdates"):
+            poll_batch["step"] += 1
+            step = poll_batch["step"]
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 100 + step,
+                            "message": {
+                                "chat": {"id": 424242},
+                                "from": {"username": "owner"},
+                                "text": f"Ping #{step}",
+                            },
+                        }
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendAnimation"):
+            if poll_batch["fail_anim"]:
+                return httpx.Response(500, json={"ok": False, "description": "boom"})
+            ct = request.headers.get("content-type", "")
+            is_multipart = "multipart/form-data" in ct
+            anim_id = None
+            if not is_multipart:
+                anim_id = json.loads(request.content.decode("utf-8")).get("animation")
+            anim_requests.append({"multipart": is_multipart, "animation_id": anim_id})
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": {"message_id": 200, "animation": {"file_id": "TG_ANIM_1"}},
+                },
+            )
+        if request.url.path.endswith("/sendMessage"):
+            text_requests.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": 201}})
+        return httpx.Response(404)
+
+    def resolver(sprite_ref: str):
+        return ("direct_chat:chatting:1", frames)
+
+    tg = ch.TelegramChannel(http_transport=httpx.MockTransport(handler), sprite_resolver=resolver)
+    svc = cs.DirectChatService(tmp_path / "data")
+
+    async def handle_fn(inc):
+        return await svc.handle_message(inc, {"use_llm": False})
+
+    settings = {
+        "use_llm": False,
+        "telegram_enabled": True,
+        "telegram_bot_token_env": "BYTESLOTH_TG_TOKEN",
+        "telegram_allowed_chat_ids": [424242],
+        "telegram_send_sprite_animation": True,
+    }
+
+    # Turn 1: uploads GIF multipart & caches file_id
+    assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
+    assert anim_requests == [{"multipart": True, "animation_id": None}]
+
+    # Turn 2: reuses cached file_id via JSON (0 bytes uploaded)
+    assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
+    assert anim_requests[-1] == {"multipart": False, "animation_id": "TG_ANIM_1"}
+    assert len(text_requests) == 0
+
+    # Turn 3: /sendAnimation failure automatically falls back to /sendMessage
+    poll_batch["fail_anim"] = True
+    assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
+    assert len(text_requests) == 1
+
+    # Turn 4: telegram_send_sprite_animation=False goes straight to /sendMessage
+    poll_batch["fail_anim"] = False
+    settings_txt = {**settings, "telegram_send_sprite_animation": False}
+    assert asyncio.run(tg.poll_once(handle_fn, settings_txt)) == 1
+    assert len(text_requests) == 2
