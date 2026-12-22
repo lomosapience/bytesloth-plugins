@@ -1,6 +1,6 @@
 id: direct_chat
 name: Direct Chat
-version: "1.1.5"
+version: "1.1.6"
 min_core_version: "2.0.0"
 description: >-
   Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional
@@ -11,10 +11,10 @@ setup_guide: |
   1. Open the **Direct Chat** tab in the Admin Dashboard (or `POST /api/chat`) to talk directly to ByteSloth.
   2. Optional Telegram Bot (outbound long-polling, zero open ports): set `BYTESLOTH_TG_TOKEN` in your Pi `.env`, add your numeric Telegram `chat_id` to **Allowed Telegram Chat IDs**, and toggle **Enable Telegram Bot** on.
 changelog: >-
-  v1.1.5: Telegram replies now send ByteSloth's animated 4-frame portrait sprite GIF
-  with the reply attached as caption via `sendAnimation` (caching Telegram `file_id`s
-  and falling back automatically to `sendMessage`, toggleable via
-  `telegram_send_sprite_animation`).
+  v1.1.6: Telegram replies now default to `sticker` mode — sending a 512px transparent
+  WebP portrait sticker (with crisp white halo and `file_id` caching) followed by an
+  HTML-formatted reply card (`parse_mode="HTML"`). Added `telegram_reply_mode` setting
+  (`sticker`, `animation`, or `text`) and fixed iframe height creep in `ui/index.html`.
 enabled: true
 priority: 95
 ttl_seconds: 15
@@ -94,8 +94,8 @@ settings:
     type: number
     default: 25
     description: "Long-poll timeout passed to Telegram getUpdates (5-50 seconds)."
-  - key: telegram_send_sprite_animation
-    label: Send Animated Sprite in Telegram Replies
-    type: boolean
-    default: true
-    description: "Attach ByteSloth's looping 4-frame portrait sprite GIF to Telegram replies (caches Telegram file_id and falls back to plain text if unavailable)."
+  - key: telegram_reply_mode
+    label: Telegram Reply Mode (sticker | animation | text)
+    type: string
+    default: "sticker"
+    description: "How ByteSloth replies in Telegram: 'sticker' sends a transparent 512px WebP sprite sticker + HTML card, 'animation' sends a looping portrait GIF, and 'text' sends HTML text only."

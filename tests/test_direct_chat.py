@@ -599,3 +599,118 @@ def test_telegram_animated_sprite_gif_caching_and_fallback(
     settings_txt = {**settings, "telegram_send_sprite_animation": False}
     assert asyncio.run(tg.poll_once(handle_fn, settings_txt)) == 1
     assert len(text_requests) == 2
+
+
+def test_telegram_static_webp_sticker_and_html_reply(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import io
+
+    ch = _load_mod("test_dc_channels_stk", PLUGIN_DIR / "channels.py")
+    cs = _load_mod("test_dc_service_stk", PLUGIN_DIR / "chat_service.py")
+    monkeypatch.setenv("BYTESLOTH_TG_TOKEN", "fake-bot-token")
+
+    frames = tuple(sorted((PLUGIN_DIR / "sprites" / "chatting").glob("frame_*.png")))
+    webp_bytes = ch.build_sprite_sticker_webp_bytes(frames[0], max_side=512, outline_px=2)
+    with Image.open(io.BytesIO(webp_bytes)) as im:
+        assert im.format == "WEBP"
+        assert im.mode == "RGBA"
+        assert max(im.size) == 512
+        assert im.getpixel((0, 0))[3] == 0
+
+    sample_reply = cs.OutgoingReply(
+        reply="Checking <script>& vitals now!",
+        eink_reply="Vitals OK!",
+        mood="grateful",
+        sprite="fika_ritual:caffeine_zen",
+        model="groq-gpt-oss-120b",
+        provider_name="groq",
+    )
+    html_out = ch.format_telegram_html_reply(sample_reply)
+    assert "<b>🦥 ByteSloth</b>" in html_out
+    assert "<code>fika_ritual / caffeine_zen</code>" in html_out
+    assert "&lt;script&gt;&amp;" in html_out
+    assert "<blockquote><code>E-INK</code> Vitals OK!</blockquote>" in html_out
+    assert "<i>groq-gpt-oss-120b · mood: grateful</i>" in html_out
+
+    step_state = {"step": 0, "reject_html_once": False}
+    sticker_reqs: list[dict[str, Any]] = []
+    msg_reqs: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/getUpdates"):
+            step_state["step"] += 1
+            s = step_state["step"]
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 200 + s,
+                            "message": {
+                                "chat": {"id": 424242},
+                                "from": {"username": "owner"},
+                                "text": f"Status #{s}",
+                            },
+                        }
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendSticker"):
+            ct = request.headers.get("content-type", "")
+            is_multipart = "multipart/form-data" in ct
+            stk_id = None
+            disable_notif = True
+            if not is_multipart:
+                payload = json.loads(request.content.decode("utf-8"))
+                stk_id = payload.get("sticker")
+                disable_notif = bool(payload.get("disable_notification"))
+            sticker_reqs.append(
+                {
+                    "multipart": is_multipart,
+                    "sticker_id": stk_id,
+                    "silent": disable_notif,
+                }
+            )
+            return httpx.Response(
+                200,
+                json={"ok": True, "result": {"message_id": 300, "sticker": {"file_id": "TG_STK_1"}}},
+            )
+        if request.url.path.endswith("/sendMessage"):
+            body = json.loads(request.content.decode("utf-8"))
+            if step_state["reject_html_once"] and body.get("parse_mode") == "HTML":
+                step_state["reject_html_once"] = False
+                return httpx.Response(400, json={"ok": False, "description": "bad html"})
+            msg_reqs.append(body)
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": 301}})
+        return httpx.Response(404)
+
+    tg = ch.TelegramChannel(
+        http_transport=httpx.MockTransport(handler),
+        sprite_resolver=lambda _ref: ("fika_ritual:caffeine_zen:1", frames),
+    )
+    svc = cs.DirectChatService(tmp_path / "data")
+
+    async def handle_fn(inc):
+        return await svc.handle_message(inc, {"use_llm": False})
+
+    settings = {
+        "use_llm": False,
+        "telegram_enabled": True,
+        "telegram_bot_token_env": "BYTESLOTH_TG_TOKEN",
+        "telegram_allowed_chat_ids": [424242],
+        "telegram_reply_mode": "sticker",
+    }
+
+    # Turn 1: uploads transparent WebP sticker + sends HTML text message
+    assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
+    assert sticker_reqs == [{"multipart": True, "sticker_id": None, "silent": True}]
+    assert msg_reqs[-1].get("parse_mode") == "HTML"
+    assert "<b>🦥 ByteSloth</b>" in msg_reqs[-1]["text"]
+
+    # Turn 2: reuses cached file_id="TG_STK_1" cleanly (zero upload) + fallback on 400 HTML
+    step_state["reject_html_once"] = True
+    assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
+    assert sticker_reqs[-1] == {"multipart": False, "sticker_id": "TG_STK_1", "silent": True}
+    assert "parse_mode" not in msg_reqs[-1]

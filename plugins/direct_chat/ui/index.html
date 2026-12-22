@@ -278,7 +278,11 @@
       });
 
       function notifyHeight() {
-        const h = Math.max(640, document.body.scrollHeight + 24);
+        const panel = document.querySelector(".panel");
+        const measured = panel
+          ? Math.ceil(panel.getBoundingClientRect().height)
+          : document.body.scrollHeight;
+        const h = Math.max(620, measured + 32);
         window.parent.postMessage({ type: "bytesloth:resize", pluginId: PLUGIN_ID, height: h }, "*");
       }
 
