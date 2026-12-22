@@ -225,25 +225,53 @@
       const PLUGIN_ID = "direct_chat";
       let reqSeq = 0;
       const pending = new Map();
+      const timedOutActions = new Map();
 
-      function callHost(message) {
+      function callHost(message, timeoutMs) {
         return new Promise((resolve, reject) => {
           const reqId = `dc_${++reqSeq}_${Date.now()}`;
-          pending.set(reqId, { resolve, reject });
-          window.parent.postMessage({ ...(message || {}), reqId, pluginId: PLUGIN_ID }, "*");
-          setTimeout(() => {
+          const isAction = Boolean(message && message.type === "bytesloth:action");
+          const sentText =
+            isAction && message.payload && typeof message.payload.message === "string"
+              ? message.payload.message.trim()
+              : "";
+          const effectiveTimeout =
+            typeof timeoutMs === "number" ? timeoutMs : (isAction ? 90000 : 25000);
+          const timer = setTimeout(() => {
             if (pending.has(reqId)) {
               pending.delete(reqId);
-              reject(new Error("Request timed out"));
+              if (isAction) timedOutActions.set(reqId, sentText);
+              const err = new Error("Request timed out");
+              err.isTimeout = true;
+              reject(err);
             }
-          }, 25000);
+          }, effectiveTimeout);
+          pending.set(reqId, { resolve, reject, timer, isAction });
+          window.parent.postMessage({ ...(message || {}), reqId, pluginId: PLUGIN_ID }, "*");
         });
       }
 
       window.addEventListener("message", (ev) => {
         const msg = ev.data || {};
-        if (msg.type !== "bytesloth:response" || !msg.reqId || !pending.has(msg.reqId)) return;
-        const { resolve, reject } = pending.get(msg.reqId);
+        if (msg.type !== "bytesloth:response" || !msg.reqId) return;
+        if (timedOutActions.has(msg.reqId)) {
+          const timedOutText = timedOutActions.get(msg.reqId);
+          timedOutActions.delete(msg.reqId);
+          if (msg.ok && !msg.error) {
+            if (timedOutText && input.value.trim() === timedOutText) {
+              input.value = "";
+            }
+            if (msg.data && msg.data.view) renderState(msg.data.view);
+            else loadView();
+            toast("ByteSloth replied!");
+          } else if (msg.error) {
+            toast("Chat failed: " + msg.error);
+          }
+          return;
+        }
+        if (!pending.has(msg.reqId)) return;
+        const { resolve, reject, timer } = pending.get(msg.reqId);
+        clearTimeout(timer);
         pending.delete(msg.reqId);
         if (!msg.ok || msg.error) reject(new Error(msg.error || "Request failed"));
         else resolve(msg.data);
@@ -358,7 +386,12 @@
           if (res && res.view) renderState(res.view);
           else await loadView();
         } catch (err) {
-          toast("Chat failed: " + err.message);
+          if (err && err.isTimeout) {
+            toast("Still waiting on ByteSloth — syncing latest state...");
+            await loadView();
+          } else {
+            toast("Chat failed: " + err.message);
+          }
         } finally {
           btnSend.disabled = false;
           btnSend.textContent = "Send";

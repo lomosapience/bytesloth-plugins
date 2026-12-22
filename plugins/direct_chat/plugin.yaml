@@ -1,6 +1,6 @@
 id: direct_chat
 name: Direct Chat
-version: "1.1.2"
+version: "1.1.3"
 min_core_version: "2.0.0"
 description: >-
   Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional
@@ -11,10 +11,9 @@ setup_guide: |
   1. Open the **Direct Chat** tab in the Admin Dashboard (or `POST /api/chat`) to talk directly to ByteSloth.
   2. Optional Telegram Bot (outbound long-polling, zero open ports): set `BYTESLOTH_TG_TOKEN` in your Pi `.env`, add your numeric Telegram `chat_id` to **Allowed Telegram Chat IDs**, and toggle **Enable Telegram Bot** on.
 changelog: >-
-  v1.1.1: Upgraded Direct Chat shared-sprite selection to relevance-ranked + rotated
-  lookup across 100+ sprite pools (fixing alphabetical starvation of tarantino_fan,
-  swedish_fika, stockholm_transit, etc.) and strengthened LLM + offline topic matching
-  (e.g. samurai swords -> kill_bill, Butch -> pulp_fiction, Real Madrid -> fc_barcelona).
+  v1.1.3: Fixed false 25s "Request timed out" UI errors when LLM failover + e-ink
+  refresh takes longer by raising chat action timeout to 90s, recovering late host
+  responses cleanly, and routing Direct Chat LLM calls through the "smart" pool.
 enabled: true
 priority: 95
 ttl_seconds: 15

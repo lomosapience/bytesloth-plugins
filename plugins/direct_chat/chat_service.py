@@ -674,6 +674,7 @@ class DirectChatService:
                     temperature=0.8,
                     max_output_tokens=380,
                     timeout_override=CHAT_LLM_TIMEOUT_SEC,
+                    pool="smart",
                 )
             except Exception as exc:
                 logger.warning("DirectChatService LLM call failed: %s", exc)

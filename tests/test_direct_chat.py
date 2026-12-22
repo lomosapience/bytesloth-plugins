@@ -314,3 +314,47 @@ def test_direct_chat_registry_plugin_end_to_end_via_generic_runtime(tmp_path: Pa
         assert sigs[0]["state_snapshot"] == sigs[0]["state_before"]
         prop = asyncio.run(service.generate_evolution_proposal())
         assert any("Direct Chat:" in s for s in prop["inspired_by"])
+
+
+def test_direct_chat_uses_smart_pool_and_ui_timeout_resilience(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    cs = _load_mod("test_dc_chat_service_pool", PLUGIN_DIR / "chat_service.py")
+
+    captured_kwargs: list[dict] = []
+
+    class FakeRouter:
+        def has_enabled_providers(self) -> bool:
+            return True
+
+        async def generate_structured(self, schema_cls, **kwargs):
+            captured_kwargs.append(kwargs)
+            return SimpleNamespace(
+                parsed=cs.ChatReplyOutput(
+                    reply="Smart pool reply landed cleanly.",
+                    eink_reply="Smart pool reply!",
+                    mood="grateful",
+                    sprite="grateful",
+                    memory_note="",
+                    feedback_signal="",
+                ),
+                provider_name="FakeProvider",
+                model="fake-smart",
+            )
+
+    svc = cs.DirectChatService(tmp_path / "data")
+    turn = asyncio.run(
+        svc.handle_message(
+            cs.IncomingMessage(message="Hello ByteSloth!", source="web_admin"),
+            {"use_llm": True},
+            model_router=FakeRouter(),
+        )
+    )
+    assert turn.used_llm is True
+    assert captured_kwargs and captured_kwargs[0].get("pool") == "smart"
+
+    ui_html = (PLUGIN_DIR / "ui" / "index.html").read_text(encoding="utf-8")
+    assert "90000" in ui_html
+    assert "timedOutActions" in ui_html
+    assert "ByteSloth replied!" in ui_html
+    assert "Still waiting on ByteSloth" in ui_html
