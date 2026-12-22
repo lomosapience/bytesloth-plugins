@@ -44,6 +44,7 @@ resolve_channel_config = _channels_mod.resolve_channel_config
 DirectChatService = _service_mod.DirectChatService
 DirectChatStore = _service_mod.DirectChatStore
 capture_state_snapshot = _service_mod.capture_state_snapshot
+_format_eink_info_line = _service_mod._format_eink_info_line
 
 
 class Plugin(BasePlugin):
@@ -134,10 +135,7 @@ class Plugin(BasePlugin):
         frame_dict = None
         if rt is not None:
             badge = "TG CHAT" if incoming.source == "telegram" else "CHAT"
-            info_line = sanitize_caption(
-                f"{'TG' if incoming.source == 'telegram' else 'YOU'}: {clean_msg}",
-                max_length=22,
-            )
+            info_line = _format_eink_info_line(incoming.source, clean_msg, max_length=22)
             pushed = await rt.push_frame(
                 plugin_id=self.manifest.id,
                 emotion=reply.sprite or reply.mood,

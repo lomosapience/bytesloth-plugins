@@ -43,12 +43,36 @@ logger = logging.getLogger(__name__)
 VALID_CHAT_MOODS: tuple[str, ...] = ("chatting", "listening", "thinking", "grateful")
 CHAT_LLM_TIMEOUT_SEC = 12.0
 
+
+def _sanitize_chat_text(text: str, max_length: int = 280) -> str:
+    """Normalize Telegram/Web chat copy while preserving Unicode emojis."""
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text or ""))
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        return "Still compiling..."
+    if len(cleaned) > max_length:
+        truncated = cleaned[: max_length - 3].rstrip(" ,;:-")
+        return f"{truncated}..."
+    return cleaned
+
+
+def _format_eink_info_line(source: str, raw_message: str, max_length: int = 22) -> str:
+    """Format an ASCII-safe e-ink header line, falling back to `[EMOJI]` for emoji-only messages."""
+    prefix = "TG" if source == "telegram" else "YOU"
+    ascii_raw = (raw_message or "").encode("ascii", "ignore").decode("ascii")
+    ascii_raw = re.sub(r"[\x00-\x1f\x7f]+", " ", ascii_raw)
+    ascii_raw = re.sub(r"\s+", " ", ascii_raw).strip()
+    if not ascii_raw:
+        return sanitize_caption(f"{prefix}: [EMOJI]", max_length=max_length)
+    return sanitize_caption(f"{prefix}: {ascii_raw}", max_length=max_length)
+
+
 DIRECT_CHAT_SYSTEM_PROMPT = """You are ByteSloth, a witty, sarcastic-yet-cozy cyber-sloth living inside a 250x122 1-bit e-ink display on your owner's desk.
 You are replying directly to a real-time chat message from your owner.
 
 Rules:
 1. Strictly English only.
-2. `reply`: warm, playful, concise direct chat reply (<= 260 plain ASCII chars, no emojis). Reference your current live state/outfit/plugins if relevant.
+2. `reply`: warm, playful, concise direct chat reply (<= 260 chars, occasional light emojis allowed for Telegram/Web chat). Reference your current live state/outfit/plugins if relevant.
 3. `eink_reply`: ultra-crisp short version strictly <= 70 plain ASCII characters (no emojis) for the tiny 250x122 e-ink screen.
 4. `mood`: choose strictly one of `chatting`, `listening`, `thinking`, `grateful`:
    - `grateful` for compliments, praise, love, or thank-yous
@@ -660,7 +684,7 @@ class DirectChatService:
                 f"State Right Before User Message (what user sees on e-ink right now):\n{state_before_summary}\n"
                 f"Enabled Plugins: {json.dumps((active_plugins or [])[:16], ensure_ascii=True)}\n"
                 f"Living Soul Snapshot:\n{json.dumps(soul_ctx, ensure_ascii=True)}\n"
-                f"Recent Direct Chat History (oldest to newest):\n{json.dumps(history_ctx, ensure_ascii=True)}\n"
+                f"Recent Direct Chat History (oldest to newest):\n{json.dumps(history_ctx, ensure_ascii=False)}\n"
                 f"{shared_pool_block}\n"
                 f"New Incoming Message (via {incoming.source}):\n{incoming.message}\n\n"
                 f"Respond with JSON matching ChatReplyOutput (`reply`, `eink_reply` <= {eink_max} ASCII chars, "
@@ -685,7 +709,7 @@ class DirectChatService:
                 used_llm = True
                 provider_name = res.provider_name
                 model_name = res.model
-                reply_text = sanitize_caption(parsed.reply, max_length=280)
+                reply_text = _sanitize_chat_text(parsed.reply, max_length=280)
                 eink_reply = sanitize_caption(parsed.eink_reply or parsed.reply, max_length=eink_max)
                 mood = parsed.mood if parsed.mood in VALID_CHAT_MOODS else "chatting"
                 raw_spr = str(parsed.sprite or "").strip()
@@ -740,7 +764,7 @@ class DirectChatService:
             timestamp=ts_iso,
             source=incoming.source,
             sender_id=incoming.sender_id,
-            user_message=sanitize_caption(incoming.message, max_length=600),
+            user_message=_sanitize_chat_text(incoming.message, max_length=600),
             reply=reply_text,
             eink_reply=eink_reply,
             mood=mood,
@@ -761,10 +785,7 @@ class DirectChatService:
         # Save active e-ink overlay state so `direct_chat` holds the reply cleanly for `display_min` minutes
         expires_at = (now + timedelta(minutes=display_min)).isoformat(timespec="seconds")
         badge = "TG CHAT" if incoming.source == "telegram" else "CHAT"
-        info_line = sanitize_caption(
-            f"{'TG' if incoming.source == 'telegram' else 'YOU'}: {incoming.message}",
-            max_length=22,
-        )
+        info_line = _format_eink_info_line(incoming.source, incoming.message, max_length=22)
         self.store.save_active_overlay(
             {
                 "active": True,
