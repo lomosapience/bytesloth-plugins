@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-18T12:36:53+00:00",
+  "updated_at": "2026-12-22T16:25:32+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -26,15 +26,15 @@
     {
       "id": "direct_chat",
       "name": "Direct Chat",
-      "version": "1.1.2",
+      "version": "1.1.3",
       "min_core_version": "2.0.0",
       "description": "Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional outbound long-polling Telegram Bot). Updates the 250x122 e-ink screen immediately, picks relevance-ranked outfits from the shared SpriteRegistry pool, and feeds conversation feedback directly into Soul memories and Evolution.",
       "priority": 95,
       "author": "lomosapience",
-      "changelog": "v1.1.1: Upgraded Direct Chat shared-sprite selection to relevance-ranked + rotated lookup across 100+ sprite pools (fixing alphabetical starvation of tarantino_fan, swedish_fika, stockholm_transit, etc.) and strengthened LLM + offline topic matching (e.g. samurai swords -> kill_bill, Butch -> pulp_fiction, Real Madrid -> fc_barcelona).",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.2.zip",
-      "sha256": "d4c59d8a2ff89dfbc44a4e28277904688bc8496963311c72568645fc40638685",
-      "size_bytes": 47901,
+      "changelog": "v1.1.3: Fixed false 25s \"Request timed out\" UI errors when LLM failover + e-ink refresh takes longer by raising chat action timeout to 90s, recovering late host responses cleanly, and routing Direct Chat LLM calls through the \"smart\" pool.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.3.zip",
+      "sha256": "43a2b2a1b9db3882d5a74fae523dc4ecf419a386dd30ea9b6a615aff88177faa",
+      "size_bytes": 48207,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/direct_chat/sprites/chatting/frame_0.png",
       "sprites": [
         "chatting",
