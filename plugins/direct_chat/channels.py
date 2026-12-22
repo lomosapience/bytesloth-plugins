@@ -152,6 +152,64 @@ class WebAdminChannel(BaseChatChannel):
         return True
 
 
+def _extract_telegram_update(upd: dict[str, Any]) -> tuple[int | None, str, str]:
+    """Normalize Telegram text, media captions, stickers, dice emojis, and reactions."""
+    msg = upd.get("message")
+    if isinstance(msg, dict):
+        chat_obj = msg.get("chat") if isinstance(msg.get("chat"), dict) else {}
+        chat_id = chat_obj.get("id")
+        if not isinstance(chat_id, int):
+            return None, "", ""
+        from_obj = msg.get("from") if isinstance(msg.get("from"), dict) else {}
+        sender = str(from_obj.get("username") or from_obj.get("id") or chat_id)
+
+        text = str(msg.get("text") or "").strip()
+        if not text:
+            text = str(msg.get("caption") or "").strip()
+        if not text and isinstance(msg.get("sticker"), dict):
+            emoji = str(msg["sticker"].get("emoji") or "").strip()
+            text = f"[Sticker {emoji}]" if emoji else "[Sticker]"
+        if not text and isinstance(msg.get("dice"), dict):
+            dice = msg["dice"]
+            emoji = str(dice.get("emoji") or "").strip()
+            val = dice.get("value")
+            if emoji and val is not None:
+                text = f"[Dice {emoji} rolled {val}]"
+            elif emoji:
+                text = f"[Dice {emoji}]"
+            else:
+                text = "[Dice]"
+        if not text:
+            if msg.get("photo"):
+                text = "[Sent a photo]"
+            elif msg.get("animation"):
+                text = "[Sent a GIF]"
+        return (chat_id, sender, text) if text else (None, "", "")
+
+    rx = upd.get("message_reaction")
+    if isinstance(rx, dict):
+        chat_obj = rx.get("chat") if isinstance(rx.get("chat"), dict) else {}
+        chat_id = chat_obj.get("id")
+        if not isinstance(chat_id, int):
+            return None, "", ""
+        user_obj = rx.get("user") if isinstance(rx.get("user"), dict) else {}
+        sender = str(user_obj.get("username") or user_obj.get("id") or chat_id)
+        old_emojis = {
+            str(r.get("emoji"))
+            for r in (rx.get("old_reaction") or [])
+            if isinstance(r, dict) and r.get("emoji")
+        }
+        added = [
+            str(r.get("emoji"))
+            for r in (rx.get("new_reaction") or [])
+            if isinstance(r, dict) and r.get("emoji") and str(r.get("emoji")) not in old_emojis
+        ]
+        if added:
+            return chat_id, sender, f"[Reacted with {' '.join(added)}]"
+
+    return None, "", ""
+
+
 class TelegramChannel(BaseChatChannel):
     """Outbound HTTPS long-polling Telegram Bot adapter (fail-closed `allowed_chat_ids`)."""
 
@@ -238,7 +296,7 @@ class TelegramChannel(BaseChatChannel):
                     params={
                         "offset": self._offset,
                         "timeout": poll_timeout,
-                        "allowed_updates": '["message"]',
+                        "allowed_updates": '["message","message_reaction"]',
                     },
                 )
                 resp.raise_for_status()
@@ -254,13 +312,8 @@ class TelegramChannel(BaseChatChannel):
             if isinstance(upd_id, int) and upd_id >= self._offset:
                 self._offset = upd_id + 1
 
-            msg = upd.get("message")
-            if not isinstance(msg, dict):
-                continue
-            text = str(msg.get("text") or "").strip()
-            chat_obj = msg.get("chat") if isinstance(msg.get("chat"), dict) else {}
-            chat_id = chat_obj.get("id")
-            if not text or not isinstance(chat_id, int):
+            chat_id, sender, text = _extract_telegram_update(upd)
+            if not text or chat_id is None:
                 continue
 
             # Strict fail-closed allowlist: silently drop unauthorized chat IDs
@@ -268,8 +321,6 @@ class TelegramChannel(BaseChatChannel):
                 logger.debug("TelegramChannel silently dropped unauthorized chat_id=%s", chat_id)
                 continue
 
-            from_obj = msg.get("from") if isinstance(msg.get("from"), dict) else {}
-            sender = str(from_obj.get("username") or from_obj.get("id") or chat_id)
             incoming = IncomingMessage(
                 message=text[:1200],
                 source="telegram",

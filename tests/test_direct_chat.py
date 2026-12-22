@@ -358,3 +358,144 @@ def test_direct_chat_uses_smart_pool_and_ui_timeout_resilience(tmp_path: Path) -
     assert "timedOutActions" in ui_html
     assert "ByteSloth replied!" in ui_html
     assert "Still waiting on ByteSloth" in ui_html
+
+
+def test_telegram_emojis_stickers_dice_reactions_and_unicode_replies(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from types import SimpleNamespace
+
+    ch = _load_mod("test_dc_channels_emojis", PLUGIN_DIR / "channels.py")
+    cs = _load_mod("test_dc_service_emojis", PLUGIN_DIR / "chat_service.py")
+    monkeypatch.setenv("BYTESLOTH_TG_TOKEN", "fake-bot-token")
+
+    allowed_updates_seen: list[str] = []
+    sent_replies: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/getUpdates"):
+            allowed_updates_seen.append(str(request.url.params.get("allowed_updates") or ""))
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "result": [
+                        {
+                            "update_id": 10,
+                            "message": {
+                                "chat": {"id": 424242},
+                                "from": {"username": "owner"},
+                                "sticker": {"emoji": "☕"},
+                            },
+                        },
+                        {
+                            "update_id": 11,
+                            "message": {
+                                "chat": {"id": 424242},
+                                "from": {"username": "owner"},
+                                "dice": {"emoji": "⚽", "value": 5},
+                            },
+                        },
+                        {
+                            "update_id": 12,
+                            "message": {
+                                "chat": {"id": 424242},
+                                "from": {"username": "owner"},
+                                "caption": "Espresso setup!",
+                                "photo": [{"file_id": "p1"}],
+                            },
+                        },
+                        {
+                            "update_id": 13,
+                            "message_reaction": {
+                                "chat": {"id": 424242},
+                                "user": {"username": "owner"},
+                                "old_reaction": [],
+                                "new_reaction": [{"type": "emoji", "emoji": "👍"}],
+                            },
+                        },
+                        {
+                            "update_id": 14,
+                            "message_reaction": {
+                                "chat": {"id": 424242},
+                                "user": {"username": "owner"},
+                                "old_reaction": [{"type": "emoji", "emoji": "👍"}],
+                                "new_reaction": [],
+                            },
+                        },
+                        {
+                            "update_id": 15,
+                            "message": {
+                                "chat": {"id": 999999},
+                                "from": {"username": "intruder"},
+                                "sticker": {"emoji": "👋"},
+                            },
+                        },
+                    ],
+                },
+            )
+        if request.url.path.endswith("/sendMessage"):
+            body = json.loads(request.content.decode("utf-8"))
+            sent_replies.append(body["text"])
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": 99}})
+        return httpx.Response(404)
+
+    class FakeEmojiRouter:
+        def has_enabled_providers(self) -> bool:
+            return True
+
+        async def generate_structured(self, schema_cls, **kwargs):
+            return SimpleNamespace(
+                parsed=cs.ChatReplyOutput(
+                    reply="Fresh espresso energy ☕ sloth approved!",
+                    eink_reply="Fresh espresso energy!",
+                    mood="chatting",
+                    sprite="chatting",
+                    memory_note="",
+                    feedback_signal="",
+                ),
+                provider_name="FakeProvider",
+                model="fake-smart",
+            )
+
+    tg = ch.TelegramChannel(http_transport=httpx.MockTransport(handler))
+    svc = cs.DirectChatService(tmp_path / "data")
+    router = FakeEmojiRouter()
+
+    async def handle_fn(inc):
+        return await svc.handle_message(inc, {"use_llm": True}, model_router=router)
+
+    settings = {
+        "use_llm": True,
+        "telegram_enabled": True,
+        "telegram_bot_token_env": "BYTESLOTH_TG_TOKEN",
+        "telegram_allowed_chat_ids": [424242],
+    }
+
+    processed = asyncio.run(tg.poll_once(handle_fn, settings))
+    assert processed == 4
+    assert allowed_updates_seen == ['["message","message_reaction"]']
+    assert all("☕" in txt for txt in sent_replies)
+
+    turns = list(reversed(svc.store.list_turns(limit=10)))
+    assert [t.user_message for t in turns] == [
+        "[Sticker ☕]",
+        "[Dice ⚽ rolled 5]",
+        "Espresso setup!",
+        "[Reacted with 👍]",
+    ]
+
+    # Emoji-only raw text preserves emoji in chat/reply while keeping e-ink header & caption ASCII
+    emoji_turn = asyncio.run(
+        svc.handle_message(
+            cs.IncomingMessage(message="☕🔥", source="telegram", chat_id=424242),
+            {"use_llm": True},
+            model_router=router,
+        )
+    )
+    assert svc.store.list_turns(limit=1)[0].user_message == "☕🔥"
+    assert emoji_turn.reply == "Fresh espresso energy ☕ sloth approved!"
+    assert emoji_turn.eink_reply.isascii()
+    overlay = svc.store.load_active_overlay()
+    assert overlay is not None
+    assert overlay["info_line"] == "TG: [EMOJI]"
