@@ -54,8 +54,35 @@ class Plugin(BasePlugin):
         super().__init__(manifest, plugin_dir)
         self._data_dir_override: Path | None = None
         self.web_channel = WebAdminChannel()
-        self.telegram_channel = TelegramChannel()
+        self.telegram_channel = TelegramChannel(sprite_resolver=self._resolve_telegram_sprite)
         self._active_settings: dict[str, Any] = {}
+
+    def _resolve_telegram_sprite(self, sprite_ref: str) -> tuple[str, tuple[Path, ...]] | None:
+        """Resolve a sprite reference or emotion into `(cache_key, frame_paths)` for Telegram GIFs."""
+        ref = (sprite_ref or "chatting").strip()
+        rt = self.runtime
+        reg = getattr(rt, "sprite_registry", None) if rt is not None else None
+        if reg is not None:
+            entry = reg.resolve(self.manifest.id, ref, allow_cross_plugin=True)
+            if entry is not None and entry.frames:
+                try:
+                    mtime = int(entry.frames[0].stat().st_mtime)
+                except OSError:
+                    mtime = 0
+                return f"{entry.qualified_id}:{mtime}", entry.frames
+
+        local_dir = self.plugin_dir / "sprites" / ref
+        if not local_dir.is_dir():
+            local_dir = self.plugin_dir / "sprites" / "chatting"
+        if local_dir.is_dir():
+            frames = tuple(sorted(local_dir.glob("frame_*.png")))
+            if frames:
+                try:
+                    mtime = int(frames[0].stat().st_mtime)
+                except OSError:
+                    mtime = 0
+                return f"direct_chat:{local_dir.name}:{mtime}", frames
+        return None
 
     def attach_runtime(self, runtime: PluginRuntime) -> None:
         super().attach_runtime(runtime)
@@ -220,6 +247,7 @@ class Plugin(BasePlugin):
                     "bot_token_env": channels["telegram"]["bot_token_env"],
                     "allowed_chat_count": len(channels["telegram"]["allowed_chat_ids"]),
                     "poll_timeout_sec": channels["telegram"]["poll_timeout_sec"],
+                    "send_sprite_animation": channels["telegram"]["send_sprite_animation"],
                 },
             },
             "settings": {

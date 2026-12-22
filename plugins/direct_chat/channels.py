@@ -10,19 +10,68 @@ Supports:
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import os
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import httpx
+from PIL import Image
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 MessageHandler = Callable[["IncomingMessage"], Awaitable["OutgoingReply"]]
+SpriteResolver = Callable[[str], tuple[str, tuple[Path, ...]] | None]
+
+
+def build_sprite_gif_bytes(
+    frame_paths: tuple[Path, ...] | list[Path],
+    *,
+    scale: int = 2,
+    pad: int = 8,
+    duration_ms: int = 330,
+) -> bytes:
+    """Render 1-bit sprite frames into a crisp upscaled looping GIF for Telegram."""
+    pil_frames: list[Image.Image] = []
+    for raw_path in frame_paths:
+        path = Path(raw_path)
+        if not path.is_file():
+            continue
+        with Image.open(path) as im:
+            gray = im.convert("L")
+            w, h = gray.size
+            canvas = Image.new("L", (w + 2 * pad, h + 2 * pad), color=255)
+            canvas.paste(gray, (pad, pad))
+            if scale > 1:
+                canvas = canvas.resize(
+                    (canvas.width * scale, canvas.height * scale),
+                    Image.Resampling.NEAREST,
+                )
+            bw = canvas.point(lambda p: 0 if p < 128 else 255, mode="1").convert("P")
+            pil_frames.append(bw)
+
+    if not pil_frames:
+        raise ValueError("No readable sprite frames found for GIF animation.")
+    if len(pil_frames) == 1:
+        pil_frames.append(pil_frames[0].copy())
+
+    buf = io.BytesIO()
+    pil_frames[0].save(
+        buf,
+        format="GIF",
+        save_all=True,
+        append_images=pil_frames[1:],
+        duration=max(80, int(duration_ms)),
+        loop=0,
+        optimize=True,
+    )
+    return buf.getvalue()
 
 
 class IncomingMessage(BaseModel):
@@ -112,6 +161,11 @@ def resolve_channel_config(settings: dict[str, Any]) -> dict[str, dict[str, Any]
                         or 25
                     ),
                 ),
+            ),
+            "send_sprite_animation": bool(
+                tg_cfg.get("send_sprite_animation")
+                if "send_sprite_animation" in tg_cfg
+                else settings.get("telegram_send_sprite_animation", True)
             ),
         },
     }
@@ -216,12 +270,21 @@ class TelegramChannel(BaseChatChannel):
     channel_id = "telegram"
     API_BASE = "https://api.telegram.org"
 
-    def __init__(self, http_transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        http_transport: httpx.AsyncBaseTransport | None = None,
+        sprite_resolver: SpriteResolver | None = None,
+    ) -> None:
         self._transport = http_transport
+        self._sprite_resolver: SpriteResolver | None = sprite_resolver
+        self._animation_file_ids: dict[str, str] = {}
         self._task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
         self._offset: int = 0
         self._active_token_env: str = "BYTESLOTH_TG_TOKEN"
+
+    def set_sprite_resolver(self, resolver: SpriteResolver | None) -> None:
+        self._sprite_resolver = resolver
 
     def is_enabled(self, settings: dict[str, Any]) -> bool:
         cfg = resolve_channel_config(settings)["telegram"]
@@ -250,12 +313,71 @@ class TelegramChannel(BaseChatChannel):
         reply: OutgoingReply,
         *,
         bot_token: str | None = None,
+        send_animation: bool = True,
     ) -> bool:
         if incoming.chat_id is None:
             return False
         token = (bot_token or os.environ.get(self._active_token_env, "")).strip()
         if not token:
             return False
+
+        if send_animation and self._sprite_resolver is not None:
+            sprite_ref = (reply.sprite or reply.mood or "chatting").strip()
+            resolved = self._sprite_resolver(sprite_ref)
+            if resolved is not None:
+                cache_key, frame_paths = resolved
+                if frame_paths:
+                    caption = (reply.reply or reply.eink_reply or "")[:1024]
+                    anim_url = f"{self.API_BASE}/bot{token}/sendAnimation"
+                    cached_id = self._animation_file_ids.get(cache_key)
+                    if cached_id:
+                        try:
+                            async with self._client(timeout_sec=10.0) as client:
+                                resp = await client.post(
+                                    anim_url,
+                                    json={
+                                        "chat_id": int(incoming.chat_id),
+                                        "animation": cached_id,
+                                        "caption": caption,
+                                    },
+                                )
+                                resp.raise_for_status()
+                                return True
+                        except Exception as exc:
+                            logger.debug("Telegram cached animation failed (%s): %s", cache_key, exc)
+                            self._animation_file_ids.pop(cache_key, None)
+
+                    try:
+                        gif_bytes = await asyncio.to_thread(build_sprite_gif_bytes, frame_paths)
+                        safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", sprite_ref).strip("_") or "sloth"
+                        async with self._client(timeout_sec=15.0) as client:
+                            resp = await client.post(
+                                anim_url,
+                                data={"chat_id": str(int(incoming.chat_id)), "caption": caption},
+                                files={"animation": (f"{safe_name}.gif", gif_bytes, "image/gif")},
+                            )
+                            resp.raise_for_status()
+                            body = resp.json()
+                        res_obj = body.get("result") if isinstance(body, dict) else {}
+                        anim_obj = (
+                            res_obj.get("animation") or res_obj.get("document") or {}
+                            if isinstance(res_obj, dict)
+                            else {}
+                        )
+                        new_file_id = anim_obj.get("file_id") if isinstance(anim_obj, dict) else None
+                        if isinstance(new_file_id, str) and new_file_id:
+                            if len(self._animation_file_ids) >= 64:
+                                oldest_key = next(iter(self._animation_file_ids))
+                                self._animation_file_ids.pop(oldest_key, None)
+                            self._animation_file_ids[cache_key] = new_file_id
+                        return True
+                    except Exception as exc:
+                        logger.warning(
+                            "TelegramChannel sendAnimation failed for '%s', falling back to text: %s",
+                            sprite_ref,
+                            exc,
+                        )
+
         url = f"{self.API_BASE}/bot{token}/sendMessage"
         try:
             async with self._client(timeout_sec=10.0) as client:
@@ -329,7 +451,12 @@ class TelegramChannel(BaseChatChannel):
             )
             try:
                 reply = await handler(incoming)
-                await self.send_reply(incoming, reply, bot_token=token)
+                await self.send_reply(
+                    incoming,
+                    reply,
+                    bot_token=token,
+                    send_animation=bool(cfg.get("send_sprite_animation", True)),
+                )
                 processed += 1
             except Exception as exc:
                 logger.warning("TelegramChannel failed handling message from %s: %s", chat_id, exc)
