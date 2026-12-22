@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bytesloth-plugins
+    steps:
+      - name: Check out plugin registry
+        uses: actions/checkout@v4
+        with:
+          path: bytesloth-plugins
+
+      - name: Check out ByteSloth core (for plugin_base and test deps)
+        uses: actions/checkout@v4
+        with:
+          repository: lomosapience/bytesloth
+          path: sloth
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: sloth/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ../sloth/requirements.txt pytest
+
+      - name: Validate YAML configs
+        run: |
+          python -c "import pathlib, yaml; [yaml.safe_load(pathlib.Path(p).read_text(encoding='utf-8')) for p in ('.gemini/config.yaml', '.github/workflows/ci.yml')]"
+
+      - name: Validate plugins and registry consistency
+        run: |
+          python scripts/build_registry.py
+          git diff --exit-code dist/
+          python -c "import json, subprocess; head = json.loads(subprocess.check_output(['git', 'show', 'HEAD:registry.json'], text=True)); cur = json.loads(open('registry.json', encoding='utf-8').read()); head.pop('updated_at', None); cur.pop('updated_at', None); assert head == cur, 'registry.json is out of sync with plugins/ — run scripts/build_registry.py'"
+
+      - name: Run plugin unit tests
+        env:
+          PYTHONPATH: ../sloth
+        run: pytest -q
