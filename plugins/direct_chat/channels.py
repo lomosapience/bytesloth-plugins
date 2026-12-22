@@ -10,11 +10,13 @@ Supports:
 from __future__ import annotations
 
 import asyncio
+import html
 import io
 import logging
 import os
 import re
 from abc import ABC, abstractmethod
+from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -74,6 +76,125 @@ def build_sprite_gif_bytes(
     return buf.getvalue()
 
 
+def build_sprite_sticker_webp_bytes(
+    frame_path: Path,
+    *,
+    max_side: int = 512,
+    outline_px: int = 2,
+) -> bytes:
+    """Convert a 1-bit sprite frame into a 512px transparent WebP sticker with crisp white halo."""
+    path = Path(frame_path)
+    if not path.is_file():
+        raise ValueError(f"Sprite frame not found for sticker: {path}")
+
+    pad = max(2, int(outline_px) + 2)
+    with Image.open(path) as im:
+        gray = im.convert("L")
+        orig_w, orig_h = gray.size
+        padded = Image.new("L", (orig_w + 2 * pad, orig_h + 2 * pad), color=255)
+        padded.paste(gray, (pad, pad))
+
+    w, h = padded.size
+    src = padded.tobytes()
+    total = w * h
+    is_white = [px >= 128 for px in src]
+    is_bg = [False] * total
+    queue: deque[int] = deque()
+
+    for x in range(w):
+        for idx in (x, (h - 1) * w + x):
+            if is_white[idx] and not is_bg[idx]:
+                is_bg[idx] = True
+                queue.append(idx)
+    for y in range(1, h - 1):
+        for idx in (y * w, y * w + (w - 1)):
+            if is_white[idx] and not is_bg[idx]:
+                is_bg[idx] = True
+                queue.append(idx)
+
+    while queue:
+        cur = queue.popleft()
+        cx = cur % w
+        cy = cur // w
+        if cx > 0 and is_white[cur - 1] and not is_bg[cur - 1]:
+            is_bg[cur - 1] = True
+            queue.append(cur - 1)
+        if cx + 1 < w and is_white[cur + 1] and not is_bg[cur + 1]:
+            is_bg[cur + 1] = True
+            queue.append(cur + 1)
+        if cy > 0 and is_white[cur - w] and not is_bg[cur - w]:
+            is_bg[cur - w] = True
+            queue.append(cur - w)
+        if cy + 1 < h and is_white[cur + w] and not is_bg[cur + w]:
+            is_bg[cur + w] = True
+            queue.append(cur + w)
+
+    has_outline = [False] * total
+    if outline_px > 0:
+        for idx in range(total):
+            if not is_bg[idx]:
+                continue
+            cx = idx % w
+            cy = idx // w
+            x0, x1 = max(0, cx - outline_px), min(w - 1, cx + outline_px)
+            y0, y1 = max(0, cy - outline_px), min(h - 1, cy + outline_px)
+            found = False
+            for ny in range(y0, y1 + 1):
+                row_off = ny * w
+                for nx in range(x0, x1 + 1):
+                    if not is_bg[row_off + nx]:
+                        found = True
+                        break
+                if found:
+                    break
+            has_outline[idx] = found
+
+    rgba = bytearray(total * 4)
+    for idx in range(total):
+        off = idx * 4
+        if not is_bg[idx]:
+            if is_white[idx]:
+                rgba[off : off + 4] = b"\xff\xff\xff\xff"
+            else:
+                rgba[off : off + 4] = b"\x00\x00\x00\xff"
+        elif has_outline[idx]:
+            rgba[off : off + 4] = b"\xff\xff\xff\xff"
+
+    sticker_im = Image.frombytes("RGBA", (w, h), bytes(rgba))
+    if w >= h:
+        new_w = max_side
+        new_h = max(1, round(h * max_side / w))
+    else:
+        new_h = max_side
+        new_w = max(1, round(w * max_side / h))
+    sticker_im = sticker_im.resize((new_w, new_h), Image.Resampling.NEAREST)
+
+    out = io.BytesIO()
+    sticker_im.save(out, format="WEBP", lossless=True)
+    return out.getvalue()
+
+
+def format_telegram_html_reply(reply: OutgoingReply) -> str:
+    """Format ByteSloth's Telegram reply cleanly with HTML tags and escaped values."""
+    sprite_raw = (reply.sprite or reply.mood or "chatting").strip().replace(":", " / ")
+    esc_sprite = html.escape(sprite_raw, quote=False)
+    esc_reply = html.escape((reply.reply or "").strip(), quote=False)
+    esc_eink = html.escape((reply.eink_reply or "").strip(), quote=False)
+    esc_mood = html.escape((reply.mood or "chatting").strip(), quote=False)
+    source_model = (reply.model or reply.provider_name or "autonomous-soul").strip()
+    esc_model = html.escape(source_model, quote=False)
+
+    parts = [
+        f"<b>🦥 ByteSloth</b> · <code>{esc_sprite}</code>",
+        "",
+        esc_reply,
+    ]
+    if esc_eink and (reply.eink_reply or "").strip() != (reply.reply or "").strip():
+        parts.extend(["", f"<blockquote><code>E-INK</code> {esc_eink}</blockquote>"])
+    parts.extend(["", f"<i>{esc_model} · mood: {esc_mood}</i>"])
+    return "\n".join(parts)
+
+
 class IncomingMessage(BaseModel):
     """Normalized inbound user message from any chat transport channel."""
 
@@ -131,6 +252,21 @@ def resolve_channel_config(settings: dict[str, Any]) -> dict[str, dict[str, Any]
         except ValueError:
             continue
 
+    raw_mode = str(
+        tg_cfg.get("reply_mode") or settings.get("telegram_reply_mode") or ""
+    ).strip().lower()
+    if raw_mode in {"sticker", "animation", "text"}:
+        reply_mode = raw_mode
+    elif "send_sprite_animation" in tg_cfg or "telegram_send_sprite_animation" in settings:
+        anim_flag = bool(
+            tg_cfg.get("send_sprite_animation")
+            if "send_sprite_animation" in tg_cfg
+            else settings.get("telegram_send_sprite_animation")
+        )
+        reply_mode = "animation" if anim_flag else "text"
+    else:
+        reply_mode = "sticker"
+
     return {
         "web_admin": {
             "enabled": bool(
@@ -162,11 +298,8 @@ def resolve_channel_config(settings: dict[str, Any]) -> dict[str, dict[str, Any]
                     ),
                 ),
             ),
-            "send_sprite_animation": bool(
-                tg_cfg.get("send_sprite_animation")
-                if "send_sprite_animation" in tg_cfg
-                else settings.get("telegram_send_sprite_animation", True)
-            ),
+            "reply_mode": reply_mode,
+            "send_sprite_animation": reply_mode == "animation",
         },
     }
 
@@ -278,6 +411,7 @@ class TelegramChannel(BaseChatChannel):
         self._transport = http_transport
         self._sprite_resolver: SpriteResolver | None = sprite_resolver
         self._animation_file_ids: dict[str, str] = {}
+        self._sticker_file_ids: dict[str, str] = {}
         self._task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
         self._offset: int = 0
@@ -307,13 +441,98 @@ class TelegramChannel(BaseChatChannel):
             return httpx.AsyncClient(timeout=timeout_sec, transport=self._transport)
         return httpx.AsyncClient(timeout=timeout_sec)
 
+    async def _send_html_text_reply(
+        self,
+        *,
+        token: str,
+        chat_id: int,
+        reply: OutgoingReply,
+    ) -> bool:
+        url = f"{self.API_BASE}/bot{token}/sendMessage"
+        html_text = format_telegram_html_reply(reply)
+        try:
+            async with self._client(timeout_sec=10.0) as client:
+                resp = await client.post(
+                    url,
+                    json={
+                        "chat_id": int(chat_id),
+                        "text": html_text,
+                        "parse_mode": "HTML",
+                    },
+                )
+                if resp.status_code == 400:
+                    resp = await client.post(
+                        url,
+                        json={"chat_id": int(chat_id), "text": reply.reply},
+                    )
+                resp.raise_for_status()
+                return True
+        except Exception as exc:
+            logger.warning("TelegramChannel sendMessage failed: %s", exc)
+            return False
+
+    async def _send_static_sticker(
+        self,
+        *,
+        token: str,
+        chat_id: int,
+        sprite_ref: str,
+        cache_key: str,
+        frame_path: Path,
+    ) -> None:
+        sticker_url = f"{self.API_BASE}/bot{token}/sendSticker"
+        cached_id = self._sticker_file_ids.get(cache_key)
+        if cached_id:
+            try:
+                async with self._client(timeout_sec=10.0) as client:
+                    resp = await client.post(
+                        sticker_url,
+                        json={
+                            "chat_id": int(chat_id),
+                            "sticker": cached_id,
+                            "disable_notification": True,
+                        },
+                    )
+                    resp.raise_for_status()
+                    return
+            except Exception as exc:
+                logger.debug("Telegram cached sticker failed (%s): %s", cache_key, exc)
+                self._sticker_file_ids.pop(cache_key, None)
+
+        try:
+            webp_bytes = await asyncio.to_thread(build_sprite_sticker_webp_bytes, frame_path)
+            safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", sprite_ref).strip("_") or "sloth"
+            async with self._client(timeout_sec=15.0) as client:
+                resp = await client.post(
+                    sticker_url,
+                    data={"chat_id": str(int(chat_id)), "disable_notification": "true"},
+                    files={"sticker": (f"{safe_name}.webp", webp_bytes, "image/webp")},
+                )
+                resp.raise_for_status()
+                body = resp.json()
+            res_obj = body.get("result") if isinstance(body, dict) else {}
+            stk_obj = res_obj.get("sticker") if isinstance(res_obj, dict) else {}
+            new_file_id = stk_obj.get("file_id") if isinstance(stk_obj, dict) else None
+            if isinstance(new_file_id, str) and new_file_id:
+                if len(self._sticker_file_ids) >= 64:
+                    oldest_key = next(iter(self._sticker_file_ids))
+                    self._sticker_file_ids.pop(oldest_key, None)
+                self._sticker_file_ids[cache_key] = new_file_id
+        except Exception as exc:
+            logger.warning(
+                "TelegramChannel sendSticker failed for '%s', continuing with text: %s",
+                sprite_ref,
+                exc,
+            )
+
     async def send_reply(
         self,
         incoming: IncomingMessage,
         reply: OutgoingReply,
         *,
         bot_token: str | None = None,
-        send_animation: bool = True,
+        send_animation: bool | None = None,
+        reply_mode: str | None = None,
     ) -> bool:
         if incoming.chat_id is None:
             return False
@@ -321,13 +540,34 @@ class TelegramChannel(BaseChatChannel):
         if not token:
             return False
 
-        if send_animation and self._sprite_resolver is not None:
+        if reply_mode in {"sticker", "animation", "text"}:
+            mode = reply_mode
+        elif send_animation is True:
+            mode = "animation"
+        elif send_animation is False:
+            mode = "text"
+        else:
+            mode = "sticker"
+
+        if mode in {"sticker", "animation"} and self._sprite_resolver is not None:
             sprite_ref = (reply.sprite or reply.mood or "chatting").strip()
             resolved = self._sprite_resolver(sprite_ref)
             if resolved is not None:
                 cache_key, frame_paths = resolved
                 if frame_paths:
-                    caption = (reply.reply or reply.eink_reply or "")[:1024]
+                    if mode == "sticker":
+                        await self._send_static_sticker(
+                            token=token,
+                            chat_id=int(incoming.chat_id),
+                            sprite_ref=sprite_ref,
+                            cache_key=cache_key,
+                            frame_path=frame_paths[0],
+                        )
+                        return await self._send_html_text_reply(
+                            token=token, chat_id=int(incoming.chat_id), reply=reply
+                        )
+
+                    caption = format_telegram_html_reply(reply)[:1024]
                     anim_url = f"{self.API_BASE}/bot{token}/sendAnimation"
                     cached_id = self._animation_file_ids.get(cache_key)
                     if cached_id:
@@ -339,6 +579,7 @@ class TelegramChannel(BaseChatChannel):
                                         "chat_id": int(incoming.chat_id),
                                         "animation": cached_id,
                                         "caption": caption,
+                                        "parse_mode": "HTML",
                                     },
                                 )
                                 resp.raise_for_status()
@@ -353,7 +594,11 @@ class TelegramChannel(BaseChatChannel):
                         async with self._client(timeout_sec=15.0) as client:
                             resp = await client.post(
                                 anim_url,
-                                data={"chat_id": str(int(incoming.chat_id)), "caption": caption},
+                                data={
+                                    "chat_id": str(int(incoming.chat_id)),
+                                    "caption": caption,
+                                    "parse_mode": "HTML",
+                                },
                                 files={"animation": (f"{safe_name}.gif", gif_bytes, "image/gif")},
                             )
                             resp.raise_for_status()
@@ -378,18 +623,9 @@ class TelegramChannel(BaseChatChannel):
                             exc,
                         )
 
-        url = f"{self.API_BASE}/bot{token}/sendMessage"
-        try:
-            async with self._client(timeout_sec=10.0) as client:
-                resp = await client.post(
-                    url,
-                    json={"chat_id": int(incoming.chat_id), "text": reply.reply},
-                )
-                resp.raise_for_status()
-                return True
-        except Exception as exc:
-            logger.warning("TelegramChannel sendMessage failed: %s", exc)
-            return False
+        return await self._send_html_text_reply(
+            token=token, chat_id=int(incoming.chat_id), reply=reply
+        )
 
     async def poll_once(
         self,
@@ -455,7 +691,7 @@ class TelegramChannel(BaseChatChannel):
                     incoming,
                     reply,
                     bot_token=token,
-                    send_animation=bool(cfg.get("send_sprite_animation", True)),
+                    reply_mode=str(cfg.get("reply_mode") or "sticker"),
                 )
                 processed += 1
             except Exception as exc:

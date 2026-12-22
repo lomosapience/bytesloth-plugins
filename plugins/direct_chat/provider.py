@@ -247,6 +247,7 @@ class Plugin(BasePlugin):
                     "bot_token_env": channels["telegram"]["bot_token_env"],
                     "allowed_chat_count": len(channels["telegram"]["allowed_chat_ids"]),
                     "poll_timeout_sec": channels["telegram"]["poll_timeout_sec"],
+                    "reply_mode": channels["telegram"]["reply_mode"],
                     "send_sprite_animation": channels["telegram"]["send_sprite_animation"],
                 },
             },
