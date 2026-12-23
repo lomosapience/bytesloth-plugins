@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-23T15:51:50+00:00",
+  "updated_at": "2026-12-23T16:03:50+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -130,15 +130,15 @@
     {
       "id": "tech_radar",
       "name": "Breaking Tech & Security Radar",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "min_core_version": "2.0.0",
       "description": "High-signal tech & security radar with zero dashboard tab clutter. Wakes ByteSloth for critical 0-days/RCEs (with CISA KEV cross-check) and major AI releases, plus occasionally surfaces a random interesting top Hacker News tech story.",
       "priority": 87,
       "author": "lomosapience",
-      "changelog": "Removed the extra Tech Radar dashboard tab/custom HTML page and added optional random interesting HN front-page tech stories alongside critical 0-day and major AI release alerts.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/tech_radar-1.1.1.zip",
-      "sha256": "6500428f7efaa820160cad1afedf3cc211ebc991c895ca0b09280bbb99a38a91",
-      "size_bytes": 29525,
+      "changelog": "v1.1.2: Replaced cryptic e-ink info lines (`HN:242p TECH`, `AI HN:620p 9/10`) with clear, meaning-first labels (`HACKED`, `0-DAY`, `PATCH`, `NEW AI`, `NEW`, `OUTAGE`, `TRENDING`) plus a clean topic snippet <= 22 ASCII chars.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/tech_radar-1.1.2.zip",
+      "sha256": "2b6b390d486358eee03908899ce7c96c841a1a7c5a44604a6263feea4ffcb37b",
+      "size_bytes": 30923,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/tech_radar/sprites/zero_day_alarm/frame_0.png",
       "sprites": [
         "zero_day_alarm",

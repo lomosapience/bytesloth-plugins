@@ -187,6 +187,116 @@ def extract_cves(text: str) -> list[str]:
     return seen
 
 
+_TOPIC_PREFIX_RE = re.compile(
+    r"^(?:(?:show|tell|launch|ask)\s+hn\s*:|breaking\s*:|release\s*:|introducing\s+|announcing\s+|how\s+(?:we|to)\s+|why\s+we\s+|cutting\s+|cut\s+|building\s+|making\s+)",
+    re.IGNORECASE,
+)
+_TOPIC_FILLER_WORDS = frozenset(
+    {"a", "an", "the", "we", "our", "my", "in", "on", "of", "to", "for", "with", "how", "why", "from", "by", "is", "are"}
+)
+_AI_SUBJECT_RE = re.compile(
+    r"\b(GPT-[A-Za-z0-9._-]+|Claude(?:[\s-][A-Za-z0-9._-]+)?|Gemini(?:[\s-][A-Za-z0-9._-]+)?|DeepSeek(?:[\s-][A-Za-z0-9._-]+)?|Llama(?:[\s-][A-Za-z0-9._-]+)?|Qwen(?:[\s-][A-Za-z0-9._-]+)?|Gemma(?:[\s-][A-Za-z0-9._-]+)?|Mistral(?:[\s-][A-Za-z0-9._-]+)?|OpenAI|Anthropic|Hugging\s+Face)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_short_topic(text: str, max_len: int) -> str:
+    """Extract 1-3 whole, meaningful plain-ASCII topic words that fit within `max_len`."""
+    cleaned = sanitize_caption(str(text or ""), max_length=120)
+    if cleaned in {"Loading caffeine...", "Still compiling..."}:
+        return ""
+    cleaned = re.sub(r"\([^)]*\)", " ", cleaned)
+    prev = None
+    while prev != cleaned:
+        prev = cleaned
+        cleaned = _TOPIC_PREFIX_RE.sub("", cleaned).strip()
+
+    raw_tokens = [tok.strip(".,:;!?\"'[]()-") for tok in cleaned.split()]
+    tokens = [tok for tok in raw_tokens if tok and tok != "-"]
+    while tokens and tokens[0].lower() in _TOPIC_FILLER_WORDS:
+        tokens.pop(0)
+    if not tokens:
+        return ""
+
+    picked: list[str] = []
+    for tok in tokens:
+        cand = " ".join([*picked, tok])
+        if len(cand) <= max_len:
+            picked.append(tok)
+            if len(picked) >= 3:
+                break
+        elif not picked:
+            return tok[:max_len].rstrip("-.,:; ")
+        else:
+            break
+    return " ".join(picked)
+
+
+def format_readable_info_line(
+    category: str,
+    headline: str,
+    *,
+    title: str = "",
+    cves: list[str] | None = None,
+    kev: bool = False,
+) -> str:
+    """Build a clear, meaning-first <=22 ASCII e-ink info line (`HACKED`, `0-DAY`, `PATCH`, `NEW AI`, `NEW`, `OUTAGE`, `TRENDING`)."""
+    cat = str(category or "tech").strip().lower()
+    src_text = (headline or "").strip() or (title or "").strip()
+    combined_low = f"{headline} {title}".lower()
+    cve_list = [str(c).strip().upper() for c in (cves or []) if str(c).strip()]
+
+    if cat == "security":
+        if kev:
+            if cve_list:
+                raw = f"HACKED {cve_list[0]}"
+            else:
+                topic = _extract_short_topic(src_text, 14)
+                raw = f"HACKED: {topic}" if topic else "HACKED: 0-DAY ALERT"
+        elif any(tok in combined_low for tok in ("breach", "hack", "hacked", "leak", "leaked", "ransomware", "compromis", "stolen", "exploited")):
+            topic = _extract_short_topic(src_text, 14)
+            raw = f"HACKED: {topic}" if topic else "HACKED / BREACH"
+        elif any(tok in combined_low for tok in ("0-day", "zero-day", "rce", "exploit")):
+            if cve_list:
+                raw = f"0-DAY {cve_list[0]}"
+            else:
+                topic = _extract_short_topic(src_text, 15)
+                raw = f"0-DAY: {topic}" if topic else "0-DAY VULN ALERT"
+        elif cve_list:
+            raw = f"PATCH {cve_list[0]}"
+        else:
+            topic = _extract_short_topic(src_text, 15)
+            raw = f"PATCH: {topic}" if topic else "SECURITY ALERT"
+    elif cat == "ai":
+        match = _AI_SUBJECT_RE.search(src_text) or _AI_SUBJECT_RE.search(title or "")
+        subject = ""
+        if match:
+            cand = re.sub(r"\s+", " ", match.group(1)).strip(" .,:;")
+            if len(cand) <= 14:
+                subject = cand
+        if not subject:
+            subject = _extract_short_topic(src_text, 14)
+        raw = f"NEW AI: {subject}" if subject else "NEW AI RELEASE"
+    else:
+        if any(tok in combined_low for tok in ("breach", "hack", "hacked", "leak", "leaked", "malware", "ransomware", "spyware")):
+            topic = _extract_short_topic(src_text, 14)
+            raw = f"HACKED: {topic}" if topic else "HACKED / SEC NEWS"
+        elif any(tok in combined_low for tok in ("outage", "down", "crash", "postmortem", "incident")):
+            topic = _extract_short_topic(src_text, 14)
+            raw = f"OUTAGE: {topic}" if topic else "TECH OUTAGE"
+        elif "show hn:" in combined_low or re.search(
+            r"\b(?:release|released|launch|launched|introducing|announcing|open[- ]source|v\d+(?:\.\d+)+)\b",
+            combined_low,
+        ):
+            topic = _extract_short_topic(src_text, 17)
+            raw = f"NEW: {topic}" if topic else "NEW TECH RELEASE"
+        else:
+            topic = _extract_short_topic(src_text, 12)
+            raw = f"TRENDING: {topic}" if topic else "TRENDING TECH"
+
+    return sanitize_caption(raw, max_length=22)
+
+
 def _story_dedup_id(title: str, cves: list[str], hn_id: str = "") -> str:
     if cves:
         return f"cve:{cves[0]}"
@@ -734,12 +844,6 @@ class Plugin(BasePlugin):
         if cat == "security":
             badge = "0-DAY!" if kev or "0-day" in headline.lower() or "zero-day" in headline.lower() else "CVE ALERT"
             emotion = "zero_day_alarm"
-            if cves:
-                info_raw = f"{cves[0]} {'KEV' if kev else f'{score}/10'}"
-            elif pts > 0:
-                info_raw = f"SEC HN:{pts}p {score}/10"
-            else:
-                info_raw = f"CRITICAL SEC {score}/10"
             fallbacks = [
                 sanitize_caption(f"PATCH ALERT: {headline}", max_length=70),
                 sanitize_caption(f"0-day radar ({score}/10): {headline}", max_length=70),
@@ -747,11 +851,6 @@ class Plugin(BasePlugin):
         elif cat == "ai":
             badge = "AI DROP"
             emotion = "ai_breakthrough"
-            if pts > 0:
-                info_raw = f"AI HN:{pts}p {score}/10"
-            else:
-                src_short = str(event.get("source") or "AI")[:8].upper()
-                info_raw = f"{src_short} NEW {score}/10"
             fallbacks = [
                 sanitize_caption(f"BIG AI DROP: {headline}", max_length=70),
                 sanitize_caption(f"New AI release ({score}/10): {headline}", max_length=70),
@@ -759,11 +858,18 @@ class Plugin(BasePlugin):
         else:
             badge = "TECH NEWS"
             emotion = "radar_listening"
-            info_raw = f"HN:{pts}p TECH" if pts > 0 else "TECH RADAR"
             fallbacks = [
                 sanitize_caption(f"Tech read: {headline}", max_length=70),
                 sanitize_caption(f"Trending on HN: {headline}", max_length=70),
             ]
+
+        info_raw = format_readable_info_line(
+            cat,
+            headline,
+            title=str(event.get("title") or ""),
+            cves=cves,
+            kev=kev,
+        )
 
         return PluginContext(
             badge=badge,
@@ -825,7 +931,7 @@ class Plugin(BasePlugin):
                     summary="Breaking SECURITY alert (score 10/10 from Hacker News): Critical unauthenticated RCE CVE-2026-9001 actively exploited.",
                     details="Drop-everything zero-day RCE verified in CISA KEV (480 HN points).",
                     preferred_emotion="zero_day_alarm",
-                    info_line="CVE-2026-9001 KEV",
+                    info_line="HACKED CVE-2026-9001",
                     fallback_captions=["PATCH NOW! CVE-2026-9001 RCE actively exploited (KEV)!"],
                 ),
             ),
@@ -838,7 +944,7 @@ class Plugin(BasePlugin):
                     summary="Breaking AI alert (score 9/10 from Hacker News): Open weights frontier model released with 620 HN points.",
                     details="Major AI model breakthrough trending across Hacker News and official blogs.",
                     preferred_emotion="ai_breakthrough",
-                    info_line="AI HN:620p 9/10",
+                    info_line="NEW AI: Open Weights",
                     fallback_captions=["HUGE AI DROP! New open-weights frontier model just landed!"],
                 ),
             ),
@@ -851,7 +957,7 @@ class Plugin(BasePlugin):
                     summary="Trending on Hacker News (340 pts): How we cut Raspberry Pi boot time to 1.8 seconds.",
                     details="Interesting front-page engineering story from Hacker News.",
                     preferred_emotion="radar_listening",
-                    info_line="HN:340p TECH",
+                    info_line="TRENDING: Raspberry Pi",
                     fallback_captions=["Tech read: Cutting Raspberry Pi boot time to 1.8s!"],
                 ),
             ),
@@ -864,7 +970,7 @@ class Plugin(BasePlugin):
                     summary="Emergency patch applied; home stack safe from today's critical CVE.",
                     details="Relieved cyber-sloth after patching.",
                     preferred_emotion="patch_tuesday",
-                    info_line="PATCHED · ALL GOOD",
+                    info_line="PATCHED - ALL SAFE",
                     fallback_captions=["Patched in record time! Back to coffee and chill."],
                 ),
             ),

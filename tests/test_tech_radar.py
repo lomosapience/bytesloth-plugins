@@ -214,4 +214,49 @@ def test_tech_radar_llm_triage_quiet_mode_cooldown_and_ui(tmp_path: Path, monkey
     assert ctx_tech is not None
     assert ctx_tech.badge == "TECH NEWS"
     assert ctx_tech.preferred_emotion == "radar_listening"
-    assert "340p" in ctx_tech.info_line
+    assert ctx_tech.info_line.startswith(("TRENDING:", "NEW:"))
+    assert "HN:" not in ctx_tech.info_line
+    assert "340p" not in ctx_tech.info_line
+    assert len(ctx_tech.info_line) <= 22
+
+
+def test_format_readable_info_line_clarity_and_bounds() -> None:
+    mod, _ = _load_plugin()
+
+    cases = [
+        (
+            mod.format_readable_info_line(
+                "security",
+                "CVE-2026-9001 actively exploited",
+                cves=["CVE-2026-9001"],
+                kev=True,
+            ),
+            "HACKED CVE-2026-9001",
+        ),
+        (
+            mod.format_readable_info_line("security", "Major cloud breach exposed keys"),
+            "HACKED: Major cloud",
+        ),
+        (
+            mod.format_readable_info_line("ai", "DeepSeek-R2 open weights release"),
+            "NEW AI: DeepSeek-R2",
+        ),
+        (
+            mod.format_readable_info_line("tech", "SQLite 3.49.1 release notes"),
+            "NEW: SQLite 3.49.1",
+        ),
+        (
+            mod.format_readable_info_line("tech", "Cloudflare global outage postmortem"),
+            "OUTAGE: Cloudflare",
+        ),
+        (
+            mod.format_readable_info_line("tech", "How we cut Raspberry Pi boot time to 1.8s"),
+            "TRENDING: Raspberry Pi",
+        ),
+    ]
+    for got, expected in cases:
+        assert got == expected
+        assert len(got) <= 22
+        assert got.isascii()
+        assert "HN:" not in got
+        assert "p TECH" not in got
