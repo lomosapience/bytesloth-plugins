@@ -439,7 +439,7 @@
               if (d.is_self) tags.push('<span class="tag">THIS PI</span>');
               if (d.is_friend) tags.push(`<span class="tag tag-ok">FRIEND: ${esc(d.friend_name)}</span>`);
               else if (d.is_known && !d.is_self) tags.push('<span class="tag">KNOWN</span>');
-              if (d.is_nmap_excluded) tags.push('<span class="tag tag-warn">SKIP NMAP</span>');
+              if (d.is_nmap_target) tags.push('<span class="tag tag-ok">SCAN TARGET</span>');
 
               const cardCls = `item-card ${d.is_newcomer ? "is-warn" : (d.online ? "" : "is-offline")}`;
               const inputVal = draftNames.has(d.mac) ? draftNames.get(d.mac) : (d.suggested_name || "");
@@ -458,13 +458,11 @@
               if (!d.is_self && !d.is_friend && d.is_newcomer) {
                 secBtns.push(`<button type="button" class="btn" data-act="mark_known" data-payload="${esc(JSON.stringify({ mac: d.mac }))}" ${busy ? "disabled" : ""}>Mark Known</button>`);
               }
-              if (!d.is_self) {
-                secBtns.push(
-                  d.is_nmap_excluded
-                    ? `<button type="button" class="btn btn-warn" data-act="toggle_nmap_exclude" data-payload="${esc(JSON.stringify({ mac: d.mac, exclude: false }))}" ${busy ? "disabled" : ""}>Allow Nmap</button>`
-                    : `<button type="button" class="btn btn-ghost" data-act="toggle_nmap_exclude" data-payload="${esc(JSON.stringify({ mac: d.mac, exclude: true }))}" ${busy ? "disabled" : ""}>Skip Nmap</button>`
-                );
-              }
+              secBtns.push(
+                d.is_nmap_target
+                  ? `<button type="button" class="btn btn-warn" data-act="toggle_nmap_target" data-payload="${esc(JSON.stringify({ mac: d.mac, include: false }))}" ${busy ? "disabled" : ""}>Remove Scan</button>`
+                  : `<button type="button" class="btn btn-ghost" data-act="toggle_nmap_target" data-payload="${esc(JSON.stringify({ mac: d.mac, include: true }))}" ${busy ? "disabled" : ""}>Add to Scan</button>`
+              );
               if (secBtns.length) {
                 controlsHtml += `<div class="action-grid">${secBtns.join("")}</div>`;
               }
@@ -551,7 +549,7 @@
                 <h2>Currently on Network</h2>
                 <span class="tag">${esc(view.left_count || `${counts.online || 0} online`)}</span>
               </div>
-              <p class="empty-note" style="margin-bottom:10px;">Follow chosen devices to greet friends on arrival/departure, or toggle <strong>Skip Nmap</strong> to exclude sensitive gear from Perimeter Guard.</p>
+              <p class="empty-note" style="margin-bottom:10px;">Follow chosen devices to greet friends on arrival/departure, or click <strong>Add to Scan</strong> to opt specific gear into Perimeter Guard audits.</p>
               <div class="item-list">${devicesHtml}</div>
             </div>
 

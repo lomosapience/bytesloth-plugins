@@ -19,8 +19,12 @@ if ! command -v nmap >/dev/null 2>&1; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Locate ByteSloth's data/ directory (default: three levels up from plugins/perimeter_defender/scripts)
-BYTESLOTH_DIR="${BYTESLOTH_DIR:-$(cd "${SCRIPT_DIR}/../../.." && pwd)}"
+# Locate ByteSloth's root directory whether installed under plugins/ or data/plugins/
+DEFAULT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+if [[ "$(basename "${DEFAULT_ROOT}")" == "data" ]]; then
+  DEFAULT_ROOT="$(cd "${DEFAULT_ROOT}/.." && pwd)"
+fi
+BYTESLOTH_DIR="${BYTESLOTH_DIR:-${DEFAULT_ROOT}}"
 CONTROL_DIR="${BYTESLOTH_DIR}/data/guard_control"
 
 echo "[1/5] Creating dedicated unprivileged system user 'sloth-guard'..."
@@ -44,9 +48,9 @@ chmod 0755 "${CONTROL_DIR}"
 if [[ ! -f "${CONTROL_DIR}/policy.json" ]]; then
   cat > "${CONTROL_DIR}/policy.json" <<'EOF'
 {
-  "version": 1,
+  "version": 2,
   "scan_enabled": false,
-  "excluded": []
+  "targets": []
 }
 EOF
   chmod 0644 "${CONTROL_DIR}/policy.json"
@@ -65,9 +69,9 @@ systemctl enable --now sloth-guard.timer
 echo ""
 echo "Done! Daily 03:30 audit timer is enabled, and the Kill Switch starts PAUSED."
 echo "Next steps in the ByteSloth Admin Dashboard:"
-echo "  1. (Recommended) Open Home Radar and click 'Skip Nmap' on any devices to exclude."
+echo "  1. Open Home Radar and click 'Add to Scan' on devices to audit (or use '+ Add Target' in Perimeter Guard)."
 echo "  2. Open Perimeter Guard and click 'Enable Nmap Scans' to arm the kill switch."
-echo "  3. Optionally run your first audit immediately (takes ~1-3 min on Pi Zero 2 W):"
+echo "  3. Optionally run your first audit immediately:"
 echo "       sudo systemctl start sloth-guard.service"
 echo "  4. Check timer status anytime:"
 echo "       systemctl status sloth-guard.timer"

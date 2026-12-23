@@ -157,9 +157,9 @@ class Plugin(BasePlugin):
     def _load_guard_policy(self, settings: dict[str, Any] | None = None) -> dict[str, Any]:
         path = self._guard_policy_file(settings)
         default_policy: dict[str, Any] = {
-            "version": 1,
+            "version": 2,
             "scan_enabled": False,
-            "excluded": [],
+            "targets": [],
         }
         if not path.exists():
             return default_policy
@@ -168,7 +168,7 @@ class Plugin(BasePlugin):
             if isinstance(raw, dict):
                 merged = dict(default_policy)
                 merged["scan_enabled"] = raw.get("scan_enabled") is True
-                merged["excluded"] = raw.get("excluded") if isinstance(raw.get("excluded"), list) else []
+                merged["targets"] = raw.get("targets") if isinstance(raw.get("targets"), list) else []
                 return merged
         except Exception as exc:
             logger.warning("Failed to read guard policy %s: %s", path, exc)
@@ -187,10 +187,10 @@ class Plugin(BasePlugin):
         except OSError:
             pass
 
-    def toggle_nmap_exclude(
+    def toggle_nmap_target(
         self,
         mac: str,
-        exclude: bool,
+        include: bool,
         now: datetime | None = None,
         settings: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -201,12 +201,12 @@ class Plugin(BasePlugin):
         state = self._load_state(settings)
         dev = (state.get("devices") or {}).get(norm, {})
         policy = self._load_guard_policy(settings)
-        excluded_list = [
-            e for e in (policy.get("excluded") or [])
-            if isinstance(e, dict) and normalize_mac(e.get("mac", "")) != norm
+        targets_list = [
+            t for t in (policy.get("targets") or [])
+            if isinstance(t, dict) and normalize_mac(t.get("mac", "")) != norm
         ]
-        if exclude:
-            excluded_list.append(
+        if include:
+            targets_list.append(
                 {
                     "mac": norm,
                     "ip": str(dev.get("ip") or "").strip(),
@@ -214,7 +214,8 @@ class Plugin(BasePlugin):
                     "added_at": now_utc.isoformat(),
                 }
             )
-        policy["excluded"] = excluded_list
+        policy["version"] = 2
+        policy["targets"] = targets_list
         policy["updated_at"] = now_utc.isoformat()
         self._save_guard_policy(policy, settings)
         return self.get_dashboard_state(now_utc, settings or {})
@@ -936,15 +937,15 @@ class Plugin(BasePlugin):
             }
 
         policy = self._load_guard_policy(settings)
-        excluded_macs = {
-            normalize_mac(e.get("mac", ""))
-            for e in (policy.get("excluded") or [])
-            if isinstance(e, dict) and normalize_mac(e.get("mac", ""))
+        target_macs = {
+            normalize_mac(t.get("mac", ""))
+            for t in (policy.get("targets") or [])
+            if isinstance(t, dict) and normalize_mac(t.get("mac", ""))
         }
 
         left_items: list[dict[str, Any]] = []
         for d in raw["devices"]:
-            is_nmap_excluded = d["mac"] in excluded_macs
+            is_nmap_target = d["mac"] in target_macs
             tags: list[dict[str, str]] = []
             if d["is_newcomer"]:
                 tags.append({"text": "NEWCOMER", "tone": "warn"})
@@ -954,8 +955,8 @@ class Plugin(BasePlugin):
                 tags.append({"text": f"FRIEND: {d['friend_name']}", "tone": "ok"})
             elif d["is_known"] and not d["is_self"]:
                 tags.append({"text": "KNOWN", "tone": "muted"})
-            if is_nmap_excluded:
-                tags.append({"text": "SKIP NMAP", "tone": "warn"})
+            if is_nmap_target:
+                tags.append({"text": "SCAN TARGET", "tone": "ok"})
 
             item_dict: dict[str, Any] = {
                 "id": d["mac"],
@@ -992,15 +993,14 @@ class Plugin(BasePlugin):
                             "payload": {"mac": d["mac"]},
                         }
                     )
-            if not d["is_self"]:
-                actions.append(
-                    {
-                        "name": "toggle_nmap_exclude",
-                        "label": "Allow Nmap" if is_nmap_excluded else "Skip Nmap",
-                        "style": "secondary" if is_nmap_excluded else "ghost",
-                        "payload": {"mac": d["mac"], "exclude": not is_nmap_excluded},
-                    }
-                )
+            actions.append(
+                {
+                    "name": "toggle_nmap_target",
+                    "label": "Remove Scan" if is_nmap_target else "Add to Scan",
+                    "style": "secondary" if is_nmap_target else "ghost",
+                    "payload": {"mac": d["mac"], "include": not is_nmap_target},
+                }
+            )
             if actions:
                 item_dict["actions"] = actions
             left_items.append(item_dict)
@@ -1057,7 +1057,7 @@ class Plugin(BasePlugin):
             custom_devices.append(
                 {
                     **d,
-                    "is_nmap_excluded": d["mac"] in excluded_macs,
+                    "is_nmap_target": d["mac"] in target_macs,
                     "suggested_name": self._suggest_friend_name(d.get("hostname", "")),
                     "time_label": self._format_ago(d["seconds_ago"]),
                 }
@@ -1074,7 +1074,7 @@ class Plugin(BasePlugin):
                 {"label": "Online", "value": f"{counts['online']} / {counts['total']}"},
                 {"label": "Newcomers", "value": str(counts["newcomers"])},
                 {"label": "Friends Home", "value": f"{counts['friends_home']} / {counts['friends_total']}"},
-                {"label": "Nmap Excluded", "value": str(len(excluded_macs))},
+                {"label": "Scan Targets", "value": str(len(target_macs))},
             ],
             "banner": banner,
             "left_count": f"{counts['online']} online / {counts['total']} seen",
@@ -1091,7 +1091,7 @@ class Plugin(BasePlugin):
                 "scanner_status": status,
                 "active_event": raw.get("active_event"),
                 "counts": counts,
-                "excluded_count": len(excluded_macs),
+                "target_count": len(target_macs),
                 "devices": custom_devices,
                 "friends": raw["friends"],
             },
@@ -1104,7 +1104,7 @@ class Plugin(BasePlugin):
         now: datetime,
         settings: dict[str, Any],
     ) -> dict[str, Any]:
-        """Dispatch declarative UI actions (`follow`, `unfollow`, `mark_known`, `dismiss`)."""
+        """Dispatch declarative UI actions (`follow`, `unfollow`, `mark_known`, `toggle_nmap_target`, `dismiss`)."""
         if action == "follow":
             mac = str(payload.get("mac") or "")
             friend_name = str(payload.get("friend_name") or "").strip()
@@ -1119,11 +1119,15 @@ class Plugin(BasePlugin):
             mac = str(payload.get("mac") or "")
             self.mark_known(mac, now=now, settings=settings)
             msg = "Device marked as known"
-        elif action == "toggle_nmap_exclude":
+        elif action == "toggle_nmap_target":
             mac = str(payload.get("mac") or "")
-            exclude = bool(payload.get("exclude", True))
-            self.toggle_nmap_exclude(mac, exclude, now=now, settings=settings)
-            msg = "Excluded device from Perimeter Defender nmap probes" if exclude else "Re-enabled nmap probes for device"
+            include = bool(payload.get("include", True))
+            self.toggle_nmap_target(mac, include, now=now, settings=settings)
+            msg = (
+                "Added device to Perimeter Guard scan targets"
+                if include
+                else "Removed device from Perimeter Guard scan targets"
+            )
         elif action == "dismiss":
             self.dismiss_active_event(now=now, settings=settings)
             msg = "Radar banner dismissed"

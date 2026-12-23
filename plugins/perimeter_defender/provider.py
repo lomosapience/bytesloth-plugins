@@ -8,8 +8,9 @@ Provides:
 - Admin Dashboard Kill Switch (`scan_enabled`, safe-by-default `False`) stored in
   `data/guard_control/policy.json` (`0644`) so the host cron probe checks it before
   sending a single packet.
-- Shared device exclusions list (`excluded`) managed from Home LAN Radar (`lan_radar`)
-  and reviewable/removable right inside the Perimeter Guard tab.
+- Shared opt-in scan targets allowlist (`targets`) managed from Home LAN Radar (`lan_radar`)
+  or added/removed directly inside the Perimeter Guard tab. Only explicitly added devices
+  are ever probed by nmap.
 - Dynamic security scoring (0-100, Grade A-F) excluding allowlisted findings.
 - Calm, event-driven e-ink notifications for new HIGH risks, new open ports/MEDIUM
   risks, and patched-risk celebrations. Stays completely dormant when no report exists.
@@ -66,6 +67,16 @@ def _normalize_mac(raw: Any) -> str | None:
     if not MAC_RE.match(cleaned) or cleaned in {"00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"}:
         return None
     return cleaned
+
+
+def _validate_private_ip(raw: Any) -> str | None:
+    try:
+        ip = ipaddress.IPv4Address(str(raw or "").strip())
+    except ValueError:
+        return None
+    if not ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:
+        return None
+    return str(ip)
 
 
 def _compute_score_and_grade(findings: list[dict[str, Any]]) -> tuple[int, str]:
@@ -140,9 +151,9 @@ class Plugin(BasePlugin):
     def _load_guard_policy(self, settings: dict[str, Any] | None = None) -> dict[str, Any]:
         path = self._guard_policy_file(settings)
         default_policy: dict[str, Any] = {
-            "version": 1,
+            "version": 2,
             "scan_enabled": False,
-            "excluded": [],
+            "targets": [],
         }
         if not path.exists():
             return default_policy
@@ -150,9 +161,9 @@ class Plugin(BasePlugin):
             raw = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
                 return {
-                    "version": int(raw.get("version", 1)),
+                    "version": 2,
                     "scan_enabled": raw.get("scan_enabled") is True,
-                    "excluded": raw.get("excluded") if isinstance(raw.get("excluded"), list) else [],
+                    "targets": raw.get("targets") if isinstance(raw.get("targets"), list) else [],
                     "updated_at": str(raw.get("updated_at") or ""),
                 }
         except Exception as exc:
@@ -246,8 +257,8 @@ class Plugin(BasePlugin):
 
         counts_raw = raw.get("counts") if isinstance(raw.get("counts"), dict) else {}
         hosts_list = raw.get("hosts") if isinstance(raw.get("hosts"), list) else []
-        excluded_ips = [
-            str(ip) for ip in (raw.get("excluded_ips") or [])[:128]
+        target_ips = [
+            str(ip) for ip in (raw.get("target_ips") or [])[:128]
             if isinstance(ip, str)
         ]
 
@@ -257,8 +268,8 @@ class Plugin(BasePlugin):
             "scanned_at": scanned_dt.isoformat(),
             "host_ip": _clean_text(raw.get("host_ip"), max_len=32),
             "subnet": _clean_text(raw.get("subnet"), max_len=32),
-            "excluded_ips": excluded_ips,
-            "excluded_count": int(raw.get("excluded_count", len(excluded_ips))),
+            "target_ips": target_ips,
+            "target_count": int(raw.get("target_count", len(target_ips))),
             "hosts_up": int(counts_raw.get("hosts_up", len(hosts_list))),
             "open_ports": int(counts_raw.get("open_ports", 0)),
             "findings": clean_findings,
@@ -537,19 +548,62 @@ class Plugin(BasePlugin):
         (state.setdefault("allowlisted", {})).pop(fid, None)
         self._save_state(state, settings)
 
-    def remove_exclusion(
-        self, mac: str, now: datetime | None = None, settings: dict[str, Any] | None = None
-    ) -> None:
-        norm = _normalize_mac(mac)
+    def add_target(
+        self,
+        ip: str = "",
+        mac: str = "",
+        label: str = "",
+        now: datetime | None = None,
+        settings: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        raw_ip = str(ip or "").strip()
+        valid_ip = _validate_private_ip(raw_ip) if raw_ip else None
+        if raw_ip and not valid_ip:
+            raise ValueError(f"Invalid RFC1918 private IPv4 address: {raw_ip!r}")
+        norm_mac = _normalize_mac(mac) if str(mac or "").strip() else None
+        if not valid_ip and not norm_mac:
+            raise ValueError("Provide a valid RFC1918 private IPv4 address or MAC address.")
+
         now_utc = _to_utc(now)
         policy = self._load_guard_policy(settings)
-        policy["excluded"] = [
-            e for e in (policy.get("excluded") or [])
-            if isinstance(e, dict)
+        targets = [
+            t
+            for t in (policy.get("targets") or [])
+            if isinstance(t, dict)
+            and not (norm_mac and _normalize_mac(t.get("mac", "")) == norm_mac)
+            and not (valid_ip and str(t.get("ip") or "").strip() == valid_ip)
+        ]
+        clean_label = _clean_text(label, max_len=48) or valid_ip or norm_mac or "Device"
+        targets.append(
+            {
+                "mac": norm_mac or "",
+                "ip": valid_ip or "",
+                "label": clean_label,
+                "added_at": now_utc.isoformat(),
+            }
+        )
+        policy["version"] = 2
+        policy["targets"] = targets
+        policy["updated_at"] = now_utc.isoformat()
+        self._save_guard_policy(policy, settings)
+        return policy
+
+    def remove_target(
+        self, key: str, now: datetime | None = None, settings: dict[str, Any] | None = None
+    ) -> None:
+        norm = _normalize_mac(key)
+        clean_key = str(key or "").strip()
+        now_utc = _to_utc(now)
+        policy = self._load_guard_policy(settings)
+        policy["version"] = 2
+        policy["targets"] = [
+            t
+            for t in (policy.get("targets") or [])
+            if isinstance(t, dict)
             and (
-                (_normalize_mac(e.get("mac", "")) != norm)
+                (_normalize_mac(t.get("mac", "")) != norm)
                 if norm
-                else (str(e.get("ip") or "").strip() != str(mac or "").strip())
+                else (str(t.get("ip") or "").strip() != clean_key)
             )
         ]
         policy["updated_at"] = now_utc.isoformat()
@@ -593,7 +647,7 @@ class Plugin(BasePlugin):
                 self._save_state(state, settings)
 
         scan_enabled = bool(policy.get("scan_enabled", False))
-        excluded_list = [e for e in (policy.get("excluded") or []) if isinstance(e, dict)]
+        targets_list = [t for t in (policy.get("targets") or []) if isinstance(t, dict)]
         allowlisted_map: dict[str, Any] = state.get("allowlisted") or {}
 
         all_findings = report["findings"] if report else []
@@ -632,7 +686,7 @@ class Plugin(BasePlugin):
             banner = {
                 "text": (
                     "KILL SWITCH ACTIVE: Daily nmap scans are PAUSED (0 packets sent). "
-                    "Mark exclusions in Home Radar first, then arm when ready."
+                    "Add devices to Scan Targets below or in Home Radar, then arm when ready."
                 ),
                 "tone": "warn",
                 "action": {
@@ -641,11 +695,24 @@ class Plugin(BasePlugin):
                     "payload": {"enabled": True},
                 },
             }
+        elif not targets_list:
+            banner = {
+                "text": (
+                    "Daily Nmap Audit: ARMED, but 0 scan targets selected (0 packets sent). "
+                    "Add devices below or in Home Radar."
+                ),
+                "tone": "warn",
+                "action": {
+                    "name": "set_kill_switch",
+                    "label": "Kill Switch: Pause Scans",
+                    "payload": {"enabled": False},
+                },
+            }
         else:
             banner = {
                 "text": (
-                    f"Daily Nmap Audit: ARMED (03:30 daily · {len(excluded_list)} device(s) excluded). "
-                    "Use the Kill Switch anytime to pause all host scans."
+                    f"Daily Nmap Audit: ARMED (03:30 daily · scanning {len(targets_list)} selected device(s) only). "
+                    "Use the Kill Switch anytime to pause."
                 ),
                 "tone": "ok",
                 "action": {
@@ -698,15 +765,15 @@ class Plugin(BasePlugin):
                 }
             )
 
-        # Right panel: Excluded devices (from Home Radar) + Allowlisted findings
+        # Right panel: Opt-in Scan Targets + Allowlisted findings
         right_items: list[dict[str, Any]] = []
 
-        if excluded_list:
+        if targets_list:
             sub_items = []
-            for ex in excluded_list:
-                mac = str(ex.get("mac") or "")
-                ip = str(ex.get("ip") or "")
-                label = str(ex.get("label") or ip or mac or "Device")
+            for tgt in targets_list:
+                mac = str(tgt.get("mac") or "")
+                ip = str(tgt.get("ip") or "")
+                label = str(tgt.get("label") or ip or mac or "Device")
                 meta_bits = [b for b in (ip, mac) if b]
                 sub_items.append(
                     {
@@ -714,22 +781,22 @@ class Plugin(BasePlugin):
                         "meta": f"({' · '.join(meta_bits)})" if meta_bits else "",
                         "actions": [
                             {
-                                "name": "remove_exclusion",
-                                "label": "<- Allow Nmap",
+                                "name": "remove_target",
+                                "label": "Remove",
                                 "style": "ghost",
-                                "payload": {"mac": mac or ip},
+                                "payload": {"key": mac or ip},
                             }
                         ],
                     }
                 )
             right_items.append(
                 {
-                    "id": "nmap_exclusions",
-                    "title": "Excluded from Nmap Scans",
+                    "id": "nmap_targets",
+                    "title": "Scan Target Devices",
                     "highlight": "",
-                    "time_label": f"{len(excluded_list)} device(s)",
-                    "meta": "Skipped via --exclude (MAC + IP resolved). Manage in Home Radar or remove below.",
-                    "tags": [{"text": "SKIP NMAP", "tone": "ok"}],
+                    "time_label": f"{len(targets_list)} device(s)",
+                    "meta": "Only these devices are scanned by nmap (MAC + IP resolved). Manage in Home Radar or below.",
+                    "tags": [{"text": "SCAN TARGETS", "tone": "ok"}],
                     "sub_items": sub_items,
                 }
             )
@@ -759,10 +826,10 @@ class Plugin(BasePlugin):
             )
 
         left_empty = (
-            "No active security findings! Your local perimeter looks clean."
+            "No active security findings! Your scanned targets look clean."
             if status == "active"
             else (
-                "No audit report yet. Mark device exclusions in Home Radar, install nmap & the host probe, "
+                "No audit report yet. Add target devices in Home Radar or below, install nmap & the host probe, "
                 "then click Enable Nmap Scans above."
             )
         )
@@ -784,17 +851,17 @@ class Plugin(BasePlugin):
                     "label": "Hosts / Ports",
                     "value": f"{report['hosts_up']} / {report['open_ports']}" if report else "--",
                 },
-                {"label": "Excluded", "value": f"{len(excluded_list)} device(s)"},
+                {"label": "Targets", "value": f"{len(targets_list)} device(s)"},
                 {"label": "Last Audit", "value": self._format_ago(age_seconds)},
             ],
             "banner": banner,
             "left_count": f"{high_n} high · {med_n} med",
             "left_empty": left_empty,
             "left_items": left_items,
-            "right_count": f"{len(allowlisted_map)} allow · {len(excluded_list)} excl",
+            "right_count": f"{len(targets_list)} target · {len(allowlisted_map)} allow",
             "right_empty": (
-                "No allowlisted findings or excluded devices yet. Mark devices with 'Skip Nmap' in "
-                "Home Radar or allowlist trusted findings from the left."
+                "No scan targets or allowlisted findings yet. Add devices with 'Add to Scan' in "
+                "Home Radar or '+ Add Target' here."
             ),
             "right_items": right_items,
             "custom_data": {
@@ -806,7 +873,7 @@ class Plugin(BasePlugin):
                 "medium_count": med_n,
                 "active_findings": active_findings,
                 "allowlisted": allowlisted_list,
-                "excluded": excluded_list,
+                "targets": targets_list,
             },
         }
 
@@ -817,12 +884,12 @@ class Plugin(BasePlugin):
         now: datetime,
         settings: dict[str, Any],
     ) -> dict[str, Any]:
-        """Dispatch declarative UI actions (`set_kill_switch`, `allowlist`, `unallowlist`, `remove_exclusion`, `dismiss`)."""
+        """Dispatch declarative UI actions (`set_kill_switch`, `add_target`, `remove_target`, `allowlist`, `unallowlist`, `dismiss`)."""
         if action == "set_kill_switch":
             enabled = bool(payload.get("enabled", False))
             self.set_kill_switch(enabled, now=now, settings=settings)
             msg = (
-                "Nmap daily scans ARMED (will honor excluded devices)"
+                "Nmap daily scans ARMED (will scan selected targets only)"
                 if enabled
                 else "Kill Switch engaged: all nmap scans PAUSED"
             )
@@ -834,10 +901,16 @@ class Plugin(BasePlugin):
             fid = str(payload.get("finding_id") or "")
             self.unallowlist_finding(fid, settings=settings)
             msg = "Finding restored to Active Security Findings"
-        elif action == "remove_exclusion":
+        elif action == "add_target":
+            ip = str(payload.get("ip") or "")
             mac = str(payload.get("mac") or "")
-            self.remove_exclusion(mac, now=now, settings=settings)
-            msg = "Removed device from nmap exclusions"
+            label = str(payload.get("label") or "")
+            self.add_target(ip=ip, mac=mac, label=label, now=now, settings=settings)
+            msg = f"Added {label or ip or mac} to Perimeter Guard scan targets"
+        elif action == "remove_target":
+            key = str(payload.get("key") or payload.get("mac") or payload.get("ip") or "")
+            self.remove_target(key, now=now, settings=settings)
+            msg = "Removed device from nmap scan targets"
         elif action == "dismiss":
             self.dismiss_active_event(settings=settings)
             msg = "Security alert banner dismissed"

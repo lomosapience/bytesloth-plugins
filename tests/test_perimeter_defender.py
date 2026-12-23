@@ -1,4 +1,4 @@
-"""Unit tests for Home Perimeter Defender (`perimeter_defender`) and `lan_radar` nmap exclusions."""
+"""Unit tests for Home Perimeter Defender (`perimeter_defender`) and `lan_radar` opt-in scan targets."""
 
 from __future__ import annotations
 
@@ -146,50 +146,70 @@ def test_audit_kill_switch_blocks_nmap_when_missing_or_false(tmp_path: Path, mon
     assert not out_path.exists()
 
     # 2. Explicit scan_enabled=false -> PAUSED, exit 0, zero nmap calls
-    policy_path.write_text(json.dumps({"version": 1, "scan_enabled": False, "excluded": []}), encoding="utf-8")
+    policy_path.write_text(json.dumps({"version": 2, "scan_enabled": False, "targets": []}), encoding="utf-8")
+    rc = audit.main(["--output", str(out_path), "--policy", str(policy_path)])
+    assert rc == 0
+    assert not called
+    assert not out_path.exists()
+
+    # 3. Armed scan_enabled=true with empty targets -> skipped, exit 0, zero nmap calls
+    policy_path.write_text(json.dumps({"version": 2, "scan_enabled": True, "targets": []}), encoding="utf-8")
     rc = audit.main(["--output", str(out_path), "--policy", str(policy_path)])
     assert rc == 0
     assert not called
     assert not out_path.exists()
 
 
-def test_audit_xml_parsing_risks_exclusions_and_new_ports(tmp_path: Path) -> None:
+def test_audit_xml_parsing_risks_targets_and_new_ports(tmp_path: Path) -> None:
     audit = _load_audit_script()
     now = datetime(2026, 12, 16, 3, 30, tzinfo=timezone.utc)
 
-    # Resolve exclusions via both stored IP and DHCP-updated MAC from lan_radar snapshot
+    # Resolve target IPs via live MAC->IP without keeping stale old IP, falling back to stored IP if MAC unseen
     snap = tmp_path / "snapshot.json"
     snap.write_text(
         json.dumps(
             {
                 "devices": [
-                    {"mac": "aa:bb:cc:dd:ee:50", "ip": "192.168.0.50"},
+                    {"mac": "aa:bb:cc:dd:ee:01", "ip": "192.168.0.1"},
+                    {"mac": "aa:bb:cc:dd:ee:44", "ip": "192.168.0.44"},
                 ]
             }
         ),
         encoding="utf-8",
     )
-    excl_ips = audit.resolve_excluded_ips(
-        [{"mac": "aa:bb:cc:dd:ee:50", "ip": "192.168.0.99", "label": "Work Laptop"}],
+    target_ips = audit.resolve_target_ips(
+        [
+            {"mac": "aa:bb:cc:dd:ee:01", "ip": "192.168.0.99", "label": "Router"},
+            {"mac": "aa:bb:cc:dd:ee:44", "ip": "192.168.0.44", "label": "Old Cam"},
+            {"mac": "11:22:33:44:55:66", "ip": "8.8.8.8", "label": "Public IP rejected"},
+            {"mac": "", "ip": "192.168.0.10", "label": "Static NAS"},
+        ],
         radar_snapshot_path=snap,
         neighbor_map={},
     )
-    assert excl_ips == ["192.168.0.50", "192.168.0.99"]
+    # Note: Router resolved to live DHCP 192.168.0.1 (NOT stale .99); public 8.8.8.8 dropped
+    assert target_ips == ["192.168.0.1", "192.168.0.10", "192.168.0.44"]
 
-    cmd = audit.build_nmap_command("/usr/bin/nmap", audit.validate_private_subnet("192.168.0.0/24"), excl_ips)
-    assert "--exclude" in cmd
-    assert cmd[cmd.index("--exclude") + 1] == "192.168.0.50,192.168.0.99"
+    cmd = audit.build_nmap_command("/usr/bin/nmap", target_ips)
+    assert "--exclude" not in cmd
+    assert "192.168.0.0/24" not in cmd
+    assert cmd[-3:] == ["192.168.0.1", "192.168.0.10", "192.168.0.44"]
     assert "-sT" in cmd
 
-    # Parse XML with 192.168.0.50 excluded -> its port 2375 must NOT appear in report
+    with pytest.raises(ValueError):
+        audit.build_nmap_command("/usr/bin/nmap", [])
+    with pytest.raises(ValueError):
+        audit.build_nmap_command("/usr/bin/nmap", ["8.8.8.8"])
+
+    # Parse XML with only router + oldcam in target_ips -> unrequested host .50 (docker) must NOT appear
     report = audit.parse_nmap_xml(
         SAMPLE_NMAP_XML,
         now_utc=now,
         subnet="192.168.0.0/24",
         host_ip="192.168.0.28",
-        excluded_ips=excl_ips,
+        target_ips=["192.168.0.1", "192.168.0.44"],
     )
-    assert report["excluded_count"] == 2
+    assert report["target_count"] == 2
     assert report["counts"]["hosts_up"] == 2
     rules = {f["rule_id"] for f in report["findings"]}
     assert "telnet_open" in rules
@@ -199,7 +219,7 @@ def test_audit_xml_parsing_risks_exclusions_and_new_ports(tmp_path: Path) -> Non
     assert "upnp_exposed" in rules
     assert "weak_ssh_algos" in rules
     assert "http_admin_cleartext" in rules
-    assert "docker_unencrypted" not in rules  # excluded host!
+    assert "docker_unencrypted" not in rules  # non-target host filtered out!
     assert report["grade"] == "F"
 
     # Diff against previous report to verify newly opened port detection
@@ -219,11 +239,17 @@ def test_audit_xml_parsing_risks_exclusions_and_new_ports(tmp_path: Path) -> Non
         </ports>
       </host>
     </nmaprun>"""
-    diff_report = audit.parse_nmap_xml(xml_new_port, now_utc=now, previous_report=prev, subnet="192.168.0.0/24")
+    diff_report = audit.parse_nmap_xml(
+        xml_new_port,
+        now_utc=now,
+        previous_report=prev,
+        subnet="192.168.0.0/24",
+        target_ips=["192.168.0.10"],
+    )
     assert any(f["rule_id"] == "new_port_opened" and f["port"] == 9090 for f in diff_report["findings"])
 
 
-def test_lan_radar_exclusion_syncs_to_perimeter_defender_and_kill_switch(tmp_path: Path) -> None:
+def test_lan_radar_targets_sync_to_perimeter_defender_and_kill_switch(tmp_path: Path) -> None:
     radar = _load_radar_plugin()
     guard = _load_guard_plugin()
     now = datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc)
@@ -239,7 +265,7 @@ def test_lan_radar_exclusion_syncs_to_perimeter_defender_and_kill_switch(tmp_pat
                 "subnet": "192.168.0.0/24",
                 "devices": [
                     {"ip": "192.168.0.28", "mac": "dc:a6:32:00:00:01", "hostname": "crazysloth", "is_self": True},
-                    {"ip": "192.168.0.50", "mac": "aa:bb:cc:dd:ee:50", "hostname": "Work-MacBook", "is_self": False},
+                    {"ip": "192.168.0.50", "mac": "aa:bb:cc:dd:ee:50", "hostname": "Home-NAS", "is_self": False},
                 ],
             }
         ),
@@ -257,30 +283,31 @@ def test_lan_radar_exclusion_syncs_to_perimeter_defender_and_kill_switch(tmp_pat
         "stale_report_hours": 36,
     }
 
-    # 1. Seed radar state & exclude Work-MacBook BEFORE first defender scan
+    # 1. Seed radar state & opt-in Home-NAS via toggle_nmap_target
     radar.get_ui_state(now, radar_cfg)
     res = radar.handle_action(
-        "toggle_nmap_exclude",
-        {"mac": "aa:bb:cc:dd:ee:50", "exclude": True},
+        "toggle_nmap_target",
+        {"mac": "aa:bb:cc:dd:ee:50", "include": True},
         now,
         radar_cfg,
     )
-    assert "Excluded" in res["message"]
+    assert "Added" in res["message"]
     assert policy_path.exists()
     # Must be world-readable (0644) so unprivileged host user `sloth-guard` can read it
     mode = stat.S_IMODE(policy_path.stat().st_mode)
     assert mode == 0o644
 
     policy = json.loads(policy_path.read_text(encoding="utf-8"))
+    assert policy["version"] == 2
     assert policy["scan_enabled"] is False  # Still safe-by-default PAUSED!
-    assert len(policy["excluded"]) == 1
-    assert policy["excluded"][0]["mac"] == "aa:bb:cc:dd:ee:50"
+    assert len(policy["targets"]) == 1
+    assert policy["targets"][0]["mac"] == "aa:bb:cc:dd:ee:50"
 
-    # Radar UI shows SKIP NMAP tag
-    macbook_card = [i for i in res["view"]["left_items"] if i["id"] == "aa:bb:cc:dd:ee:50"][0]
-    assert any(t["text"] == "SKIP NMAP" for t in macbook_card["tags"])
+    # Radar UI shows SCAN TARGET tag
+    nas_card = [i for i in res["view"]["left_items"] if i["id"] == "aa:bb:cc:dd:ee:50"][0]
+    assert any(t["text"] == "SCAN TARGET" for t in nas_card["tags"])
 
-    # 2. Perimeter Guard UI shows KILL SWITCH ACTIVE + the excluded device from Home Radar
+    # 2. Perimeter Guard UI shows KILL SWITCH ACTIVE + the opted-in target from Home Radar
     assert guard.manifest.ui_panel is not None
     assert guard.manifest.ui_panel.type == "custom_page"
     assert (GUARD_DIR / "ui" / "index.html").is_file()
@@ -288,15 +315,35 @@ def test_lan_radar_exclusion_syncs_to_perimeter_defender_and_kill_switch(tmp_pat
     assert g_view["badge"] == "OFF"
     assert "PAUSED" in g_view["banner"]["text"]
     assert g_view["banner"]["action"]["name"] == "set_kill_switch"
-    assert any(item["id"] == "nmap_exclusions" for item in g_view["right_items"])
-    assert "custom_data" in g_view
+    assert any(item["id"] == "nmap_targets" for item in g_view["right_items"])
+    assert len(g_view["custom_data"]["targets"]) == 1
 
-    # 3. Flip Kill Switch ON from Perimeter Guard
+    # 3. Direct add_target / remove_target + private IP validation in Perimeter Guard
+    with pytest.raises(ValueError):
+        guard.add_target(ip="8.8.8.8", label="Public DNS", now=now, settings=guard_cfg)
+
+    added = guard.handle_action(
+        "add_target",
+        {"ip": "192.168.0.1", "label": "Home Router"},
+        now,
+        guard_cfg,
+    )
+    assert len(added["view"]["custom_data"]["targets"]) == 2
+
+    removed = guard.handle_action(
+        "remove_target",
+        {"key": "192.168.0.1"},
+        now,
+        guard_cfg,
+    )
+    assert len(removed["view"]["custom_data"]["targets"]) == 1
+
+    # 4. Flip Kill Switch ON from Perimeter Guard
     armed = guard.handle_action("set_kill_switch", {"enabled": True}, now, guard_cfg)
     assert "ARMED" in armed["view"]["banner"]["text"]
     assert json.loads(policy_path.read_text(encoding="utf-8"))["scan_enabled"] is True
 
-    # 4. Dormant when report file absent
+    # 5. Dormant when report file absent
     assert asyncio.run(guard.fetch_context(now, guard_cfg)) is None
 
 
@@ -305,7 +352,7 @@ def test_perimeter_defender_alert_allowlist_and_patched_celebration(tmp_path: Pa
     t0 = datetime(2026, 12, 16, 4, 0, tzinfo=timezone.utc)
     report_path = tmp_path / "report.json"
     policy_path = tmp_path / "policy.json"
-    policy_path.write_text(json.dumps({"version": 1, "scan_enabled": True, "excluded": []}), encoding="utf-8")
+    policy_path.write_text(json.dumps({"version": 2, "scan_enabled": True, "targets": []}), encoding="utf-8")
 
     cfg = {
         "report_path": str(report_path),
