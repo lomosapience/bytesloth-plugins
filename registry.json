@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-23T15:15:14+00:00",
+  "updated_at": "2026-12-23T15:24:45+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -26,15 +26,15 @@
     {
       "id": "direct_chat",
       "name": "Direct Chat",
-      "version": "1.1.6",
+      "version": "1.1.7",
       "min_core_version": "2.0.0",
       "description": "Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional outbound long-polling Telegram Bot). Updates the 250x122 e-ink screen immediately, picks relevance-ranked outfits from the shared SpriteRegistry pool, and feeds conversation feedback directly into Soul memories and Evolution.",
       "priority": 95,
       "author": "lomosapience",
-      "changelog": "v1.1.6: Telegram replies now default to `sticker` mode \u2014 sending a 512px transparent WebP portrait sticker (with crisp white halo and `file_id` caching) followed by an HTML-formatted reply card (`parse_mode=\"HTML\"`). Added `telegram_reply_mode` setting (`sticker`, `animation`, or `text`) and fixed iframe height creep in `ui/index.html`.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.6.zip",
-      "sha256": "8413d8aa13dd6acd885a7aeeccf223b8ad2e84068b977f8bc5db11a7a2a050a9",
-      "size_bytes": 52769,
+      "changelog": "v1.1.7: Stripped all header, sprite slug, E-INK blockquote, and model/mood metadata chrome from Telegram replies so only ByteSloth's natural message text accompanies the Sloth portrait sticker/animation, and tuned chat prompts + offline fallbacks with timeline query recall for genuinely organic conversation.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/direct_chat-1.1.7.zip",
+      "sha256": "7ed991c02a71c9f82cfd53fa8dacad3596d57e698e65f5d6a8a7efa6b1ba3b99",
+      "size_bytes": 53091,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/direct_chat/sprites/chatting/frame_0.png",
       "sprites": [
         "chatting",
