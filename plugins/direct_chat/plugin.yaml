@@ -1,6 +1,6 @@
 id: direct_chat
 name: Direct Chat
-version: "1.1.6"
+version: "1.1.7"
 min_core_version: "2.0.0"
 description: >-
   Real-time two-way direct chat with ByteSloth via Web Admin UI / API (and optional
@@ -11,19 +11,19 @@ setup_guide: |
   1. Open the **Direct Chat** tab in the Admin Dashboard (or `POST /api/chat`) to talk directly to ByteSloth.
   2. Optional Telegram Bot (outbound long-polling, zero open ports): set `BYTESLOTH_TG_TOKEN` in your Pi `.env`, add your numeric Telegram `chat_id` to **Allowed Telegram Chat IDs**, and toggle **Enable Telegram Bot** on.
 changelog: >-
-  v1.1.6: Telegram replies now default to `sticker` mode — sending a 512px transparent
-  WebP portrait sticker (with crisp white halo and `file_id` caching) followed by an
-  HTML-formatted reply card (`parse_mode="HTML"`). Added `telegram_reply_mode` setting
-  (`sticker`, `animation`, or `text`) and fixed iframe height creep in `ui/index.html`.
+  v1.1.7: Stripped all header, sprite slug, E-INK blockquote, and model/mood metadata
+  chrome from Telegram replies so only ByteSloth's natural message text accompanies
+  the Sloth portrait sticker/animation, and tuned chat prompts + offline fallbacks
+  with timeline query recall for genuinely organic conversation.
 enabled: true
 priority: 95
 ttl_seconds: 15
 persona_hint: >-
-  You are ByteSloth replying directly in real time to your owner via Direct Chat.
-  Keep your full reply warm, witty, concise, and self-aware of your current outfit/state,
-  and craft a super crisp `eink_reply` (<= 70 plain ASCII chars, no emojis) for your
-  250x122 1-bit e-ink display. Choose the exact matching sprite emotion (`chatting`,
-  `listening`, `thinking`, or `grateful`).
+  You are ByteSloth replying directly to your owner via Direct Chat.
+  Keep your reply genuinely natural and conversational — like texting a friend, with
+  dry cozy wit and zero raw plugin IDs, stat dumps, or robotic metadata — and craft a
+  crisp `eink_reply` (<= 70 plain ASCII chars, no emojis) for the 250x122 e-ink screen.
+  Choose the matching sprite emotion (`chatting`, `listening`, `thinking`, or `grateful`).
 ui_panel:
   type: custom_page
   tab_label: Direct Chat
@@ -98,4 +98,4 @@ settings:
     label: Telegram Reply Mode (sticker | animation | text)
     type: string
     default: "sticker"
-    description: "How ByteSloth replies in Telegram: 'sticker' sends a transparent 512px WebP sprite sticker + HTML card, 'animation' sends a looping portrait GIF, and 'text' sends HTML text only."
+    description: "How ByteSloth replies in Telegram: 'sticker' sends a transparent 512px WebP sprite sticker + plain message, 'animation' sends a looping portrait GIF + plain caption, and 'text' sends plain message text only."

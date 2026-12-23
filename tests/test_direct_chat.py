@@ -548,9 +548,24 @@ def test_telegram_animated_sprite_gif_caching_and_fallback(
             ct = request.headers.get("content-type", "")
             is_multipart = "multipart/form-data" in ct
             anim_id = None
+            has_parse_mode = False
+            caption_txt = ""
             if not is_multipart:
-                anim_id = json.loads(request.content.decode("utf-8")).get("animation")
-            anim_requests.append({"multipart": is_multipart, "animation_id": anim_id})
+                payload = json.loads(request.content.decode("utf-8"))
+                anim_id = payload.get("animation")
+                has_parse_mode = "parse_mode" in payload
+                caption_txt = str(payload.get("caption") or "")
+            else:
+                raw_body = request.content.decode("utf-8", errors="ignore")
+                has_parse_mode = 'name="parse_mode"' in raw_body
+            anim_requests.append(
+                {
+                    "multipart": is_multipart,
+                    "animation_id": anim_id,
+                    "has_parse_mode": has_parse_mode,
+                    "caption": caption_txt,
+                }
+            )
             return httpx.Response(
                 200,
                 json={
@@ -580,13 +595,20 @@ def test_telegram_animated_sprite_gif_caching_and_fallback(
         "telegram_send_sprite_animation": True,
     }
 
-    # Turn 1: uploads GIF multipart & caches file_id
+    # Turn 1: uploads GIF multipart & caches file_id (plain caption, no HTML chrome)
     assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
-    assert anim_requests == [{"multipart": True, "animation_id": None}]
+    assert anim_requests == [
+        {"multipart": True, "animation_id": None, "has_parse_mode": False, "caption": ""}
+    ]
 
-    # Turn 2: reuses cached file_id via JSON (0 bytes uploaded)
+    # Turn 2: reuses cached file_id via JSON (0 bytes uploaded) with plain message caption
     assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
-    assert anim_requests[-1] == {"multipart": False, "animation_id": "TG_ANIM_1"}
+    assert anim_requests[-1]["multipart"] is False
+    assert anim_requests[-1]["animation_id"] == "TG_ANIM_1"
+    assert anim_requests[-1]["has_parse_mode"] is False
+    assert "<b>" not in anim_requests[-1]["caption"]
+    assert "E-INK" not in anim_requests[-1]["caption"]
+    assert "mood:" not in anim_requests[-1]["caption"]
     assert len(text_requests) == 0
 
     # Turn 3: /sendAnimation failure automatically falls back to /sendMessage
@@ -626,14 +648,13 @@ def test_telegram_static_webp_sticker_and_html_reply(
         model="groq-gpt-oss-120b",
         provider_name="groq",
     )
+    assert ch.format_telegram_reply_text(sample_reply) == "Checking <script>& vitals now!"
     html_out = ch.format_telegram_html_reply(sample_reply)
-    assert "<b>🦥 ByteSloth</b>" in html_out
-    assert "<code>fika_ritual / caffeine_zen</code>" in html_out
-    assert "&lt;script&gt;&amp;" in html_out
-    assert "<blockquote><code>E-INK</code> Vitals OK!</blockquote>" in html_out
-    assert "<i>groq-gpt-oss-120b · mood: grateful</i>" in html_out
+    assert html_out == "Checking &lt;script&gt;&amp; vitals now!"
+    for forbidden in ("ByteSloth", "fika_ritual", "E-INK", "groq-gpt-oss-120b", "mood:", "<b>", "<code>", "<blockquote>"):
+        assert forbidden not in html_out
 
-    step_state = {"step": 0, "reject_html_once": False}
+    step_state = {"step": 0}
     sticker_reqs: list[dict[str, Any]] = []
     msg_reqs: list[dict[str, Any]] = []
 
@@ -679,9 +700,6 @@ def test_telegram_static_webp_sticker_and_html_reply(
             )
         if request.url.path.endswith("/sendMessage"):
             body = json.loads(request.content.decode("utf-8"))
-            if step_state["reject_html_once"] and body.get("parse_mode") == "HTML":
-                step_state["reject_html_once"] = False
-                return httpx.Response(400, json={"ok": False, "description": "bad html"})
             msg_reqs.append(body)
             return httpx.Response(200, json={"ok": True, "result": {"message_id": 301}})
         return httpx.Response(404)
@@ -703,14 +721,119 @@ def test_telegram_static_webp_sticker_and_html_reply(
         "telegram_reply_mode": "sticker",
     }
 
-    # Turn 1: uploads transparent WebP sticker + sends HTML text message
+    # Turn 1: uploads transparent WebP sticker + sends plain message text (no parse_mode / HTML / metadata)
     assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
     assert sticker_reqs == [{"multipart": True, "sticker_id": None, "silent": True}]
-    assert msg_reqs[-1].get("parse_mode") == "HTML"
-    assert "<b>🦥 ByteSloth</b>" in msg_reqs[-1]["text"]
+    assert "parse_mode" not in msg_reqs[-1]
+    assert msg_reqs[-1]["text"] == svc.store.list_turns(limit=1)[0].reply
+    for forbidden in ("<b>", "<code>", "<blockquote>", "E-INK", "autonomous-soul", "mood:"):
+        assert forbidden not in msg_reqs[-1]["text"]
 
-    # Turn 2: reuses cached file_id="TG_STK_1" cleanly (zero upload) + fallback on 400 HTML
-    step_state["reject_html_once"] = True
+    # Turn 2: reuses cached file_id="TG_STK_1" cleanly (zero upload) + sends plain text
     assert asyncio.run(tg.poll_once(handle_fn, settings)) == 1
     assert sticker_reqs[-1] == {"multipart": False, "sticker_id": "TG_STK_1", "silent": True}
     assert "parse_mode" not in msg_reqs[-1]
+    assert msg_reqs[-1]["text"] == svc.store.list_turns(limit=1)[0].reply
+
+
+def test_natural_offline_fallback_and_soul_context_query_recall(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    cs = _load_mod("test_dc_natural_soul", PLUGIN_DIR / "chat_service.py")
+
+    for msg in (
+        "Love what you did today!",
+        "Stop doing fika so often",
+        "How are you feeling right now?",
+        "Hey sloth!",
+        "Just finished my afternoon walk.",
+    ):
+        reply, eink, _, _, _ = cs.infer_offline_chat_reply(
+            msg, live_state={"plugin_id": "core_hoodie", "emotion": "idle"}
+        )
+        assert reply
+        assert eink
+        for jargon in ("core_hoodie/", "Autonomous Soul", "Evolution cycle", "LLM host"):
+            assert jargon not in reply
+
+    class TimelineAwareSoul:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+            self.identity = SimpleNamespace(morale=50, curiosity=50, total_thoughts=3)
+
+        def format_soul_context_for_prompt(
+            self,
+            memory_limit: int = 8,
+            *,
+            plugin_id: str = "",
+            hour: int | None = None,
+            query_text: str = "",
+            timeline_detail: str = "compact",
+        ) -> dict[str, Any]:
+            self.calls.append(
+                {
+                    "memory_limit": memory_limit,
+                    "plugin_id": plugin_id,
+                    "hour": hour,
+                    "query_text": query_text,
+                    "timeline_detail": timeline_detail,
+                }
+            )
+            return {"days_alive": 10}
+
+        def _save_identity(self) -> None:
+            return None
+
+    class LegacySoul:
+        def __init__(self) -> None:
+            self.limits: list[int] = []
+            self.identity = SimpleNamespace(morale=50, curiosity=50, total_thoughts=1)
+
+        def format_soul_context_for_prompt(self, memory_limit: int = 8) -> dict[str, Any]:
+            self.limits.append(memory_limit)
+            return {"days_alive": 1}
+
+        def _save_identity(self) -> None:
+            return None
+
+    class DummyRouter:
+        def has_enabled_providers(self) -> bool:
+            return True
+
+        async def generate_structured(self, schema_cls, **kwargs):
+            return SimpleNamespace(
+                parsed=cs.ChatReplyOutput(
+                    reply="Yeah, grabbed a black coffee earlier and I am doing alright.",
+                    eink_reply="Black coffee in paw, doing alright.",
+                    mood="chatting",
+                    sprite="chatting",
+                    memory_note="",
+                    feedback_signal="",
+                ),
+                provider_name="Mock",
+                model="mock-smart",
+            )
+
+    svc = cs.DirectChatService(tmp_path / "data")
+    aware_soul = TimelineAwareSoul()
+    asyncio.run(
+        svc.handle_message(
+            cs.IncomingMessage(message="Remember our coffee talk?", source="telegram", chat_id=1),
+            {"use_llm": True},
+            model_router=DummyRouter(),
+            soul=aware_soul,
+        )
+    )
+    assert aware_soul.calls and aware_soul.calls[0]["query_text"] == "Remember our coffee talk?"
+    assert aware_soul.calls[0]["plugin_id"] == "direct_chat"
+
+    legacy_soul = LegacySoul()
+    asyncio.run(
+        svc.handle_message(
+            cs.IncomingMessage(message="Hey again", source="telegram", chat_id=1),
+            {"use_llm": True},
+            model_router=DummyRouter(),
+            soul=legacy_soul,
+        )
+    )
+    assert legacy_soul.limits == [6]

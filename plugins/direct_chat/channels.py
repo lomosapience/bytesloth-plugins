@@ -174,25 +174,15 @@ def build_sprite_sticker_webp_bytes(
     return out.getvalue()
 
 
-def format_telegram_html_reply(reply: OutgoingReply) -> str:
-    """Format ByteSloth's Telegram reply cleanly with HTML tags and escaped values."""
-    sprite_raw = (reply.sprite or reply.mood or "chatting").strip().replace(":", " / ")
-    esc_sprite = html.escape(sprite_raw, quote=False)
-    esc_reply = html.escape((reply.reply or "").strip(), quote=False)
-    esc_eink = html.escape((reply.eink_reply or "").strip(), quote=False)
-    esc_mood = html.escape((reply.mood or "chatting").strip(), quote=False)
-    source_model = (reply.model or reply.provider_name or "autonomous-soul").strip()
-    esc_model = html.escape(source_model, quote=False)
+def format_telegram_reply_text(reply: OutgoingReply) -> str:
+    """Return ONLY the plain natural message body for Telegram (zero metadata chrome)."""
+    text = (reply.reply or "").strip()
+    return text or "..."
 
-    parts = [
-        f"<b>🦥 ByteSloth</b> · <code>{esc_sprite}</code>",
-        "",
-        esc_reply,
-    ]
-    if esc_eink and (reply.eink_reply or "").strip() != (reply.reply or "").strip():
-        parts.extend(["", f"<blockquote><code>E-INK</code> {esc_eink}</blockquote>"])
-    parts.extend(["", f"<i>{esc_model} · mood: {esc_mood}</i>"])
-    return "\n".join(parts)
+
+def format_telegram_html_reply(reply: OutgoingReply) -> str:
+    """Backwards-compatible wrapper returning escaped message-only text (no tags or metadata)."""
+    return html.escape(format_telegram_reply_text(reply), quote=False)
 
 
 class IncomingMessage(BaseModel):
@@ -449,22 +439,16 @@ class TelegramChannel(BaseChatChannel):
         reply: OutgoingReply,
     ) -> bool:
         url = f"{self.API_BASE}/bot{token}/sendMessage"
-        html_text = format_telegram_html_reply(reply)
+        plain_text = format_telegram_reply_text(reply)
         try:
             async with self._client(timeout_sec=10.0) as client:
                 resp = await client.post(
                     url,
                     json={
                         "chat_id": int(chat_id),
-                        "text": html_text,
-                        "parse_mode": "HTML",
+                        "text": plain_text,
                     },
                 )
-                if resp.status_code == 400:
-                    resp = await client.post(
-                        url,
-                        json={"chat_id": int(chat_id), "text": reply.reply},
-                    )
                 resp.raise_for_status()
                 return True
         except Exception as exc:
@@ -567,7 +551,7 @@ class TelegramChannel(BaseChatChannel):
                             token=token, chat_id=int(incoming.chat_id), reply=reply
                         )
 
-                    caption = format_telegram_html_reply(reply)[:1024]
+                    caption = format_telegram_reply_text(reply)[:1024]
                     anim_url = f"{self.API_BASE}/bot{token}/sendAnimation"
                     cached_id = self._animation_file_ids.get(cache_key)
                     if cached_id:
@@ -579,7 +563,6 @@ class TelegramChannel(BaseChatChannel):
                                         "chat_id": int(incoming.chat_id),
                                         "animation": cached_id,
                                         "caption": caption,
-                                        "parse_mode": "HTML",
                                     },
                                 )
                                 resp.raise_for_status()
@@ -597,7 +580,6 @@ class TelegramChannel(BaseChatChannel):
                                 data={
                                     "chat_id": str(int(incoming.chat_id)),
                                     "caption": caption,
-                                    "parse_mode": "HTML",
                                 },
                                 files={"animation": (f"{safe_name}.gif", gif_bytes, "image/gif")},
                             )

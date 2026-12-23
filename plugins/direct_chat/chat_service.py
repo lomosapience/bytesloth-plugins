@@ -44,12 +44,12 @@ VALID_CHAT_MOODS: tuple[str, ...] = ("chatting", "listening", "thinking", "grate
 CHAT_LLM_TIMEOUT_SEC = 12.0
 
 
-def _sanitize_chat_text(text: str, max_length: int = 280) -> str:
+def _sanitize_chat_text(text: str, max_length: int = 360) -> str:
     """Normalize Telegram/Web chat copy while preserving Unicode emojis."""
     cleaned = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text or ""))
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if not cleaned:
-        return "Still compiling..."
+        return "..."
     if len(cleaned) > max_length:
         truncated = cleaned[: max_length - 3].rstrip(" ,;:-")
         return f"{truncated}..."
@@ -67,17 +67,22 @@ def _format_eink_info_line(source: str, raw_message: str, max_length: int = 22) 
     return sanitize_caption(f"{prefix}: {ascii_raw}", max_length=max_length)
 
 
-DIRECT_CHAT_SYSTEM_PROMPT = """You are ByteSloth, a witty, sarcastic-yet-cozy cyber-sloth living inside a 250x122 1-bit e-ink display on your owner's desk.
-You are replying directly to a real-time chat message from your owner.
+DIRECT_CHAT_SYSTEM_PROMPT = """You are ByteSloth, a chill, dryly witty desk-companion sloth living in a small e-ink frame on your owner's desk.
+You are replying directly to a message from your owner.
 
 Rules:
 1. Strictly English only.
-2. `reply`: warm, playful, concise direct chat reply (<= 260 chars, occasional light emojis allowed for Telegram/Web chat). Reference your current live state/outfit/plugins if relevant.
+2. `reply` — Sound genuinely natural and organic, like a real friend texting back, NEVER like an AI assistant, telemetry bot, or RPG status sheet:
+   - Match the user's length, mood, and energy: quick check-ins or emojis get short effortless replies; real questions get grounded answers; banter gets dry, cozy wit.
+   - NEVER quote raw snake_case IDs, plugin/sprite identifiers, or internal jargon (no `'caffeine_zen'`, `swedish_fika`, `direct_chat`, `Autonomous Soul`, `vitals dump`, `all systems nominal`, `uptime`). Talk about your coffee, hoodie, or mood in plain everyday words only when it fits naturally.
+   - NEVER dump vital scores, percentages, or mood stats unless the user explicitly asks for them — let your current state color your tone instead.
+   - Avoid stock AI clichés ("No drama, just vibes", "All systems nominal", "Still compiling", "How can I assist?"), markdown headers/bullets, and metadata wrappers.
+   - Keep `reply` concise and natural (usually 1-2 sentences, <= 300 chars; 0-1 fitting emoji only when natural — never force emojis and never use a turtle emoji for a sloth).
 3. `eink_reply`: ultra-crisp short version strictly <= 70 plain ASCII characters (no emojis) for the tiny 250x122 e-ink screen.
 4. `mood`: choose strictly one of `chatting`, `listening`, `thinking`, `grateful`:
    - `grateful` for compliments, praise, love, or thank-yous
    - `thinking` for questions, ideas, suggestions, bug reports, or plugin/feature requests
-   - `listening` for status updates, remarks about your current state/outfit, or venting
+   - `listening` for status updates, remarks about how you look/feel, or venting
    - `chatting` for casual greetings, jokes, and playful banter
 5. `sprite`: PREFER choosing a matching themed `plugin:sprite_id` from the Optional Shared Sprite Pool below whenever the user's message or recent topic connects to a film, sword/katana, sports team, transit, coffee/fika, hobby, or character outfit (e.g. `tarantino_fan:kill_bill`, `tarantino_fan:pulp_fiction`, `tarantino_fan:director_qt`, `fc_barcelona:celebrating`, `stockholm_transit:bus_driver`). Only fall back to the 4 generic chat sprites (`chatting`, `listening`, `thinking`, `grateful`) for plain small talk when no themed outfit fits.
 6. `memory_note`: short memorable takeaway (<= 140 ASCII chars) if the user shared a preference, fact, or inside joke; otherwise empty string "".
@@ -453,28 +458,28 @@ def infer_offline_chat_reply(
 
     if any(k in low for k in ("love", "awesome", "great", "nice", "cool", "thank", "good job", "cute", "perfect")):
         mood = "grateful"
-        reply = f"Thanks! Hearing that boosts my desk morale (currently in {cur_plugin}/{cur_emotion}). Queued for my next reflection!"
-        eink = "Thanks! Morale boosted. Saved in local memory."
+        reply = "Appreciate that, honestly made my afternoon on the desk a little brighter."
+        eink = "Thanks! Always good to hear from you."
         feedback_signal = f"Positive user feedback during {cur_plugin}/{cur_emotion}: {clean_msg[:100]}"
         memory_note = f"Owner praised ByteSloth ({cur_plugin}/{cur_emotion}): {clean_msg[:90]}"
     elif any(k in low for k in ("stop", "less", "more", "change", "fix", "bug", "add ", "feature", "sprite", "outfit", "plugin", "too often", "boring")):
         mood = "thinking"
-        reply = f"Noted for my next Evolution cycle! Saved your note locally while the LLM host naps: '{clean_msg[:110]}'."
-        eink = "Got it! Logged your feedback for next evolution."
+        reply = "Got it, I'll keep that in mind for how I behave around here."
+        eink = "Got it! Keeping that in mind."
         feedback_signal = f"User behavior/plugin request: {clean_msg[:120]}"
         memory_note = f"Owner feedback for evolution: {clean_msg[:100]}"
     elif "?" in clean_msg or any(k in low for k in ("how ", "what ", "why ", "when ", "status", "vitals", "temp")):
         mood = "thinking"
-        reply = f"Running on my On-Device Autonomous Soul right now ({cur_plugin}/{cur_emotion}). Your question is queued for when my LLM wakes up!"
-        eink = f"Local soul active ({cur_emotion}). Queued for LLM!"
+        reply = "Half-asleep on standby right now, so my brain's offline — ask me again in a bit."
+        eink = "Offline right now. Ask me again in a bit!"
     elif any(k in low for k in ("hi", "hello", "hey", "morning", "evening", "yo ", "sup")):
         mood = "chatting"
-        reply = f"Hey there! My cloud/LAN LLM is resting, so my local Autonomous Soul is waving back from {cur_plugin}!"
-        eink = "Hey! Local sloth brain waving back at you."
+        reply = "Hey! Just hanging out on the desk, taking it slow as usual."
+        eink = "Hey! Taking it slow on the desk."
     else:
         mood = "listening"
-        reply = f"Heard you loud and clear! Stored your message locally while my LLM host is unreachable."
-        eink = "Heard you! Saved locally until LLM wakes up."
+        reply = "Got your note — brain's on a quiet nap right now, but I heard you."
+        eink = "Heard you! Brain is taking a quick nap."
         if len(clean_msg) >= 12:
             feedback_signal = f"User remark ({cur_plugin}/{cur_emotion}): {clean_msg[:110]}"
 
@@ -672,7 +677,19 @@ class DirectChatService:
         feedback_signal = ""
 
         if use_llm and model_router is not None and model_router.has_enabled_providers():
-            soul_ctx = soul.format_soul_context_for_prompt(memory_limit=6) if soul is not None else {}
+            if soul is not None:
+                try:
+                    soul_ctx = soul.format_soul_context_for_prompt(
+                        memory_limit=6,
+                        plugin_id="direct_chat",
+                        hour=(now_local or now).hour,
+                        query_text=incoming.message,
+                        timeline_detail="compact",
+                    )
+                except TypeError:
+                    soul_ctx = soul.format_soul_context_for_prompt(memory_limit=6)
+            else:
+                soul_ctx = {}
             state_before_summary = format_state_before_for_prompt(captured_before)
             recent_chat_text = " ".join(t.user_message for t in recent_turns[-2:])
             pool_query = f"{incoming.message} {recent_chat_text}"
@@ -681,6 +698,8 @@ class DirectChatService:
                 sprite_registry, query_text=pool_query, limit=24, rotation_seed=rot_seed
             )
             prompt = (
+                "Background context for your awareness only — NEVER echo raw JSON keys, "
+                "snake_case IDs, or percentages into `reply` unless the user asks:\n"
                 f"State Right Before User Message (what user sees on e-ink right now):\n{state_before_summary}\n"
                 f"Enabled Plugins: {json.dumps((active_plugins or [])[:16], ensure_ascii=True)}\n"
                 f"Living Soul Snapshot:\n{json.dumps(soul_ctx, ensure_ascii=True)}\n"
@@ -696,7 +715,7 @@ class DirectChatService:
                     system_instruction=DIRECT_CHAT_SYSTEM_PROMPT,
                     user_prompt=prompt,
                     temperature=0.8,
-                    max_output_tokens=380,
+                    max_output_tokens=420,
                     timeout_override=CHAT_LLM_TIMEOUT_SEC,
                     pool="smart",
                 )
@@ -709,7 +728,7 @@ class DirectChatService:
                 used_llm = True
                 provider_name = res.provider_name
                 model_name = res.model
-                reply_text = _sanitize_chat_text(parsed.reply, max_length=280)
+                reply_text = _sanitize_chat_text(parsed.reply, max_length=360)
                 eink_reply = sanitize_caption(parsed.eink_reply or parsed.reply, max_length=eink_max)
                 mood = parsed.mood if parsed.mood in VALID_CHAT_MOODS else "chatting"
                 raw_spr = str(parsed.sprite or "").strip()
