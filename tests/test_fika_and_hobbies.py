@@ -31,7 +31,7 @@ def _load_plugin(plugin_id: str):
 
 def test_swedish_fika_v110_sprites_rotation_and_shared_winter_slots() -> None:
     plugin, pdir = _load_plugin("swedish_fika")
-    assert plugin.manifest.version == "1.1.0"
+    assert plugin.manifest.version == "1.1.1"
     assert len(plugin.manifest.sprites) == 8
 
     for em in plugin.manifest.sprites:
@@ -51,6 +51,7 @@ def test_swedish_fika_v110_sprites_rotation_and_shared_winter_slots() -> None:
             assert ctx is not None
             assert ctx.triggers_costume is True
             assert ctx.ambient_data.get("fika_buns_today", 0) >= 2
+            assert ctx.stat_deltas and "nordic_grit" in ctx.stat_deltas
             fika_emotions.add(ctx.preferred_emotion)
     assert fika_emotions == {"fika_cozy", "fika_eating", "semla_feast"}
 
@@ -63,6 +64,7 @@ def test_swedish_fika_v110_sprites_rotation_and_shared_winter_slots() -> None:
                 dt, temp_c=-2.0, is_subzero=True, is_snow=True, buns_today=4
             )
             winter_emotions.add(wctx.preferred_emotion)
+            assert wctx.stat_deltas and "nordic_grit" in wctx.stat_deltas
     assert {"candle_hygge", "glogg_mug", "snow_walk", "winter_blues", "low_battery"}.issubset(
         winter_emotions
     )

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-22T21:53:30+00:00",
+  "updated_at": "2026-12-23T15:15:14+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -46,15 +46,15 @@
     {
       "id": "lan_radar",
       "name": "Home LAN Radar",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "min_core_version": "2.0.0",
       "description": "Privacy-first home network presence tracker. Reads a read-only LAN snapshot written by an unprivileged zero-capability host probe to detect newcomers, greet tracked friends when they arrive home, and say see you later when they leave. Stays completely dormant if the host probe is not configured.",
       "priority": 94,
       "author": "lomosapience",
-      "changelog": "Migrated Home LAN Radar to its own embedded custom HTML/CSS/JS page (ui/index.html) aligned with ByteSloth's unified SL Transit design system, adding symmetric action buttons, inline friend renaming (no browser popups), and zero-rebuild UI updates.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.3.0.zip",
-      "sha256": "d4ce1cd966f11b8478b01210473207b8c8ece44fe371a3e3e3db86688b11b71b",
-      "size_bytes": 44000,
+      "changelog": "v1.3.1: Added explicit living vital `stat_deltas` (`network_curiosity`, `social`, `morale`, `stress`, `restfulness`, `curiosity`) to arrival, departure, and newcomer events so lan_radar natively drives ByteSloth's vital simulation.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.3.1.zip",
+      "sha256": "bf7a4b57efd77c8b8f31c54de3a501b989840e56a6c547c042cd4cacd7a59427",
+      "size_bytes": 44104,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/lan_radar/sprites/radar_scan/frame_0.png",
       "sprites": [
         "radar_scan",
@@ -299,15 +299,15 @@
     {
       "id": "swedish_fika",
       "name": "Swedish Fika & Nordic Winter",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "min_core_version": "2.0.0",
       "description": "Triggers during Stockholm fika windows (10:00-10:30, 15:00-15:30) and rotates cozy Nordic winter moods (candles, gl\u00f6gg, snowy walks, semla/kanelbulle fika) while sharing screen time with everyday coding and hobby plugins.",
       "priority": 45,
       "author": "lomosapience",
-      "changelog": "Added 4 new animated sprites (candle_hygge, glogg_mug, semla_feast, snow_walk), time-of-day mood rotation, fika_buns_today ambient counter, and configurable winter_blues_percent (default 35%) so winter overcast no longer dominates all day.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/swedish_fika-1.1.0.zip",
-      "sha256": "7a38f29d5f485896795355c1ef06b19564ff91d3b67122407d6a7564c22fe48b",
-      "size_bytes": 41434,
+      "changelog": "v1.1.1: Added explicit living vital `stat_deltas` (including `nordic_grit`, `caffeine_need`, `satiety`, `morale`, `stress`, `fitness`, and `restfulness`) across all fika and Nordic winter moods so swedish_fika natively feeds ByteSloth's vital simulation.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/swedish_fika-1.1.1.zip",
+      "sha256": "fdffeb5e75497ad83b84f7fba105451fdd063daedb7faca17cc30422128a9f41",
+      "size_bytes": 41749,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/swedish_fika/sprites/fika_cozy/frame_0.png",
       "sprites": [
         "fika_cozy",

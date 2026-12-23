@@ -103,6 +103,7 @@ def test_baseline_newcomer_friend_arrival_departure_and_multidevice(tmp_path: Pa
     assert ctx_new.preferred_emotion == "newcomer"
     assert ctx_new.badge == "NEWCOMER"
     assert "GuestPhone" in ctx_new.info_line
+    assert ctx_new.stat_deltas.get("network_curiosity", 0) > 0
 
     # Marking newcomer as known immediately clears the active newcomer banner
     plugin.mark_known(guest["mac"], now=t1, settings=cfg)
@@ -126,6 +127,7 @@ def test_baseline_newcomer_friend_arrival_departure_and_multidevice(tmp_path: Pa
     assert ctx_bye is not None
     assert ctx_bye.preferred_emotion == "see_you_later"
     assert ctx_bye.info_line == "BYE: Sergei"
+    assert ctx_bye.stat_deltas.get("network_curiosity", 0) > 0
 
     # Sergei returns home -> IMMEDIATE Welcome Home greeting!
     t5 = t4 + timedelta(minutes=30)
@@ -134,6 +136,7 @@ def test_baseline_newcomer_friend_arrival_departure_and_multidevice(tmp_path: Pa
     assert ctx_home is not None
     assert ctx_home.preferred_emotion == "welcome_home"
     assert ctx_home.info_line == "HOME: Sergei"
+    assert ctx_home.stat_deltas.get("social", 0) > 0
     assert ctx_home.event_signature.startswith("radar:home:sergei:")
 
     # Verify embedded custom_page UI & Action bridge (`get_ui_state` + `handle_action`)

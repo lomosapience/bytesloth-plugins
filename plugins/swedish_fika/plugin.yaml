@@ -1,15 +1,15 @@
 id: swedish_fika
 name: Swedish Fika & Nordic Winter
-version: "1.1.0"
+version: "1.1.1"
 min_core_version: "2.0.0"
 description: >-
   Triggers during Stockholm fika windows (10:00-10:30, 15:00-15:30) and rotates
   cozy Nordic winter moods (candles, glögg, snowy walks, semla/kanelbulle fika)
   while sharing screen time with everyday coding and hobby plugins.
 changelog: >-
-  Added 4 new animated sprites (candle_hygge, glogg_mug, semla_feast, snow_walk),
-  time-of-day mood rotation, fika_buns_today ambient counter, and configurable
-  winter_blues_percent (default 35%) so winter overcast no longer dominates all day.
+  v1.1.1: Added explicit living vital `stat_deltas` (including `nordic_grit`, `caffeine_need`,
+  `satiety`, `morale`, `stress`, `fitness`, and `restfulness`) across all fika and Nordic
+  winter moods so swedish_fika natively feeds ByteSloth's vital simulation.
 enabled: true
 priority: 45
 ttl_seconds: 300
