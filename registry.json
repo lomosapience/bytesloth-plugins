@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "lomosapience/bytesloth-plugins",
-  "updated_at": "2026-12-23T16:03:50+00:00",
+  "updated_at": "2026-12-23T16:11:27+00:00",
   "plugins": [
     {
       "id": "calendar_events",
@@ -46,15 +46,15 @@
     {
       "id": "lan_radar",
       "name": "Home LAN Radar",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "min_core_version": "2.0.0",
       "description": "Privacy-first home network presence tracker. Reads a read-only LAN snapshot written by an unprivileged zero-capability host probe to detect newcomers, greet tracked friends when they arrive home, and say see you later when they leave. Stays completely dormant if the host probe is not configured.",
       "priority": 94,
       "author": "lomosapience",
-      "changelog": "v1.4.0: Switched Perimeter Guard integration from Skip Nmap exclusions to opt-in `Add to Scan` / `Remove Scan` target selection (`targets` allowlist in policy.json). v1.3.1: Added explicit living vital `stat_deltas` (`network_curiosity`, `social`, `morale`, `stress`, `restfulness`, `curiosity`) to arrival, departure, and newcomer events so lan_radar natively drives ByteSloth's vital simulation.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.4.0.zip",
-      "sha256": "f920ddff4da54466886e19a2f40ff6a0f0ed3b4329874c429661c157e3e9057a",
-      "size_bytes": 44235,
+      "changelog": "v1.4.1: Fixed Quick Setup Guide Copy buttons to work reliably over LAN HTTP and inside sandboxed iframes via synchronous `execCommand(\"copy\")` + parent `bytesloth:copy` bridge. v1.4.0: Switched Perimeter Guard integration from Skip Nmap exclusions to opt-in `Add to Scan` / `Remove Scan` target selection (`targets` allowlist in policy.json). v1.3.1: Added explicit living vital `stat_deltas` (`network_curiosity`, `social`, `morale`, `stress`, `restfulness`, `curiosity`) to arrival, departure, and newcomer events so lan_radar natively drives ByteSloth's vital simulation.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/lan_radar-1.4.1.zip",
+      "sha256": "2ca8f63948126aa1eafad2bc5e47f1b1cec7959466fd007fbd9156de2d0d56dd",
+      "size_bytes": 44903,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/lan_radar/sprites/radar_scan/frame_0.png",
       "sprites": [
         "radar_scan",
@@ -86,15 +86,15 @@
     {
       "id": "perimeter_defender",
       "name": "Home Perimeter Defender",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "min_core_version": "2.0.0",
       "description": "Daily defensive LAN security auditor powered by an unprivileged, zero-capability host nmap probe. Scans ONLY explicitly opted-in LAN target devices to flag risky open ports, expired TLS certificates, UPnP/SMB exposures, and newly opened ports while keeping Docker strictly isolated.",
       "priority": 90,
       "author": "lomosapience",
-      "changelog": "v1.2.0: Switched Perimeter Defender from full-subnet scan + exclusions to strict opt-in target allowlisting (`targets`). Only devices added via Home Radar (`Add to Scan`) or the new `+ Add Target` form in Perimeter Guard are scanned by nmap. Re-run `sudo bash data/plugins/perimeter_defender/scripts/install_host_probe.sh` on the Pi host to update `/usr/local/lib/bytesloth-guard/sloth_perimeter_audit.py`.",
-      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/perimeter_defender-1.2.0.zip",
-      "sha256": "a6055999a106e2b0089675681ec862bd6ef49da7adc7d32a8b6e5f3e7d25bc45",
-      "size_bytes": 49796,
+      "changelog": "v1.2.1: Fixed Quick Setup Guide Copy buttons to work reliably over LAN HTTP and inside sandboxed iframes via synchronous `execCommand(\"copy\")` + parent `bytesloth:copy` bridge. v1.2.0: Switched Perimeter Defender from full-subnet scan + exclusions to strict opt-in target allowlisting (`targets`). Only devices added via Home Radar (`Add to Scan`) or the new `+ Add Target` form in Perimeter Guard are scanned by nmap. Re-run `sudo bash data/plugins/perimeter_defender/scripts/install_host_probe.sh` on the Pi host to update `/usr/local/lib/bytesloth-guard/sloth_perimeter_audit.py`.",
+      "download_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/dist/perimeter_defender-1.2.1.zip",
+      "sha256": "2ecc377d4fd034785fd7ab27a132b590847f0fa8751bfe74bd1ba69bd60f7081",
+      "size_bytes": 50482,
       "preview_sprite_url": "https://raw.githubusercontent.com/lomosapience/bytesloth-plugins/main/plugins/perimeter_defender/sprites/perimeter_ok/frame_0.png",
       "sprites": [
         "perimeter_ok",

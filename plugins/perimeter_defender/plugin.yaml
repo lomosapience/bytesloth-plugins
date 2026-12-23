@@ -1,6 +1,6 @@
 id: perimeter_defender
 name: Home Perimeter Defender
-version: "1.2.0"
+version: "1.2.1"
 min_core_version: "2.0.0"
 description: >-
   Daily defensive LAN security auditor powered by an unprivileged, zero-capability
@@ -24,6 +24,8 @@ setup_guide: |
   ```
   5. To disable anytime: click **Kill Switch: Pause Scans** above, or uninstall with `sudo bash ~/bytesloth/data/plugins/perimeter_defender/scripts/uninstall_host_probe.sh`.
 changelog: >-
+  v1.2.1: Fixed Quick Setup Guide Copy buttons to work reliably over LAN HTTP and inside
+  sandboxed iframes via synchronous `execCommand("copy")` + parent `bytesloth:copy` bridge.
   v1.2.0: Switched Perimeter Defender from full-subnet scan + exclusions to strict
   opt-in target allowlisting (`targets`). Only devices added via Home Radar (`Add to Scan`)
   or the new `+ Add Target` form in Perimeter Guard are scanned by nmap. Re-run
