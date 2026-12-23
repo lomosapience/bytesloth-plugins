@@ -512,6 +512,7 @@ class Plugin(BasePlugin):
                     f"{label} is back on Wi-Fi! Hide the snacks.",
                     f"Hey {label}, glad you made it back to base!",
                 ],
+                stat_deltas={"network_curiosity": 5, "social": 8, "morale": 6, "stress": -5, "restfulness": 3},
             )
 
         if ev_type == "friend_left":
@@ -531,6 +532,7 @@ class Plugin(BasePlugin):
                     f"Safe travels, {label}! Keeping your Wi-Fi warm.",
                     f"Bye {label}! Do not forget snacks on the way back.",
                 ],
+                stat_deltas={"network_curiosity": 4, "social": -1, "morale": 2, "coziness": 1, "restfulness": 2},
             )
 
         if ev_type == "newcomer":
@@ -555,6 +557,7 @@ class Plugin(BasePlugin):
                     f"Who just joined my LAN? ({label})",
                     f"Radar ping! Unfamiliar guest: {label}.",
                 ],
+                stat_deltas={"network_curiosity": 10, "curiosity": 2, "morale": 3, "stress": 2, "restfulness": 2},
             )
 
         return None
@@ -1145,6 +1148,7 @@ class Plugin(BasePlugin):
                     preferred_emotion="welcome_home",
                     info_line="HOME: Sergei",
                     fallback_captions=["Welcome home, Sergei! Coffee pot is warming up."],
+                    stat_deltas={"network_curiosity": 5, "social": 8, "morale": 6, "stress": -5, "restfulness": 3},
                 ),
             ),
             Scenario(
@@ -1158,6 +1162,7 @@ class Plugin(BasePlugin):
                     preferred_emotion="see_you_later",
                     info_line="BYE: Sergei",
                     fallback_captions=["See you later, Sergei! I will guard the router."],
+                    stat_deltas={"network_curiosity": 4, "social": -1, "morale": 2, "coziness": 1, "restfulness": 2},
                 ),
             ),
             Scenario(
@@ -1171,6 +1176,7 @@ class Plugin(BasePlugin):
                     preferred_emotion="newcomer",
                     info_line="NEW: Apple .45",
                     fallback_captions=["New device spotted: Apple .45. Friend or Wi-Fi ninja?"],
+                    stat_deltas={"network_curiosity": 10, "curiosity": 2, "morale": 3, "stress": 2, "restfulness": 2},
                 ),
             ),
         ]

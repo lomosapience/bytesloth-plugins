@@ -70,6 +70,15 @@ class Plugin(BasePlugin):
                     "Cardamom bun vs kanelbulle debate officially in session.",
                 ],
                 ambient_data={"fika_buns_today": max(2, buns_today)},
+                stat_deltas={
+                    "caffeine_need": -14,
+                    "satiety": 16,
+                    "morale": 8,
+                    "stress": -6,
+                    "restfulness": 3,
+                    "coziness": 1,
+                    "nordic_grit": 3,
+                },
             )
         if mood == "fika_eating":
             return PluginContext(
@@ -83,6 +92,15 @@ class Plugin(BasePlugin):
                     "Four kanelbullar deep. Future Sloth can do the cardio.",
                 ],
                 ambient_data={"fika_buns_today": max(2, buns_today)},
+                stat_deltas={
+                    "caffeine_need": -15,
+                    "satiety": 14,
+                    "morale": 6,
+                    "stress": -6,
+                    "restfulness": 3,
+                    "coziness": 1,
+                    "nordic_grit": 3,
+                },
             )
         return PluginContext(
             badge="FIKA TIME",
@@ -95,6 +113,15 @@ class Plugin(BasePlugin):
                 "Cozy fika recharge in progress. Calories do not count in winter.",
             ],
             ambient_data={"fika_buns_today": max(2, buns_today)},
+            stat_deltas={
+                "caffeine_need": -16,
+                "satiety": 10,
+                "morale": 6,
+                "stress": -6,
+                "restfulness": 4,
+                "coziness": 1,
+                "nordic_grit": 4,
+            },
         )
 
     def _build_winter_context(
@@ -136,6 +163,7 @@ class Plugin(BasePlugin):
                     "Fighting Nordic winter darkness with one tiny brave candle.",
                 ],
                 ambient_data=ambient,
+                stat_deltas={"morale": 4, "stress": -6, "restfulness": 4, "coziness": 1, "nordic_grit": 4},
             )
         if chosen == "glogg_mug":
             return PluginContext(
@@ -149,6 +177,7 @@ class Plugin(BasePlugin):
                     "Running on hot glogg, cardamom, and stubborn optimism.",
                 ],
                 ambient_data=ambient,
+                stat_deltas={"morale": 5, "satiety": 6, "stress": -5, "caffeine_need": -4, "coziness": 1, "nordic_grit": 5},
             )
         if chosen == "snow_walk":
             return PluginContext(
@@ -162,6 +191,7 @@ class Plugin(BasePlugin):
                     "Zero bad weather, only extra-thick Nordic knitwear.",
                 ],
                 ambient_data=ambient,
+                stat_deltas={"fitness": 4, "morale": 3, "restfulness": -2, "caffeine_need": 4, "nordic_grit": 7},
             )
         if chosen == "low_battery":
             return PluginContext(
@@ -175,6 +205,7 @@ class Plugin(BasePlugin):
                     "Solar panels offline until April. Switching to coffee power.",
                 ],
                 ambient_data=ambient,
+                stat_deltas={"morale": -3, "restfulness": -2, "caffeine_need": 4, "coziness": 1, "nordic_grit": 5},
             )
         return PluginContext(
             badge="WINTER",
@@ -187,6 +218,7 @@ class Plugin(BasePlugin):
                 "Surviving Scandinavian winter one slow blink at a time.",
             ],
             ambient_data=ambient,
+            stat_deltas={"morale": -3, "restfulness": -2, "caffeine_need": 4, "coziness": 1, "nordic_grit": 5},
         )
 
     async def fetch_context(
@@ -285,6 +317,7 @@ class Plugin(BasePlugin):
                     fallback_captions=[
                         "Fika time! All PR reviews paused for coffee and kanelbulle.",
                     ],
+                    stat_deltas={"caffeine_need": -16, "satiety": 10, "morale": 6, "stress": -6, "restfulness": 4, "coziness": 1, "nordic_grit": 4},
                 ),
             ),
             Scenario(
@@ -299,6 +332,7 @@ class Plugin(BasePlugin):
                     fallback_captions=[
                         "Cream on my nose, zero regrets. Stockholm fika supremacy!",
                     ],
+                    stat_deltas={"caffeine_need": -14, "satiety": 16, "morale": 8, "stress": -6, "restfulness": 3, "coziness": 1, "nordic_grit": 3},
                 ),
             ),
             Scenario(
@@ -313,6 +347,7 @@ class Plugin(BasePlugin):
                     fallback_captions=[
                         "Sun clocked out at 14:50. Switching to candlelight mode.",
                     ],
+                    stat_deltas={"morale": 4, "stress": -6, "restfulness": 4, "coziness": 1, "nordic_grit": 4},
                 ),
             ),
             Scenario(
@@ -327,6 +362,7 @@ class Plugin(BasePlugin):
                     fallback_captions=[
                         "-3C in Stockholm. Prescribing myself hot spiced glogg.",
                     ],
+                    stat_deltas={"morale": 5, "satiety": 6, "stress": -5, "caffeine_need": -4, "coziness": 1, "nordic_grit": 5},
                 ),
             ),
             Scenario(
@@ -341,6 +377,7 @@ class Plugin(BasePlugin):
                     fallback_captions=[
                         "Snowflakes spotted! Sloth walking speed reduced by 40 percent.",
                     ],
+                    stat_deltas={"fitness": 4, "morale": 3, "restfulness": -2, "caffeine_need": 4, "nordic_grit": 7},
                 ),
             ),
         ]
