@@ -335,6 +335,60 @@
         }
       });
 
+      function selectCodeText(el) {
+        if (!el) return;
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        } catch (_) {}
+      }
+
+      async function copyCommandText(text, sourceCodeEl) {
+        const clean = String(text ?? "");
+        if (!clean) return false;
+        if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(clean);
+            return true;
+          } catch (_) {}
+        }
+
+        const ta = document.createElement("textarea");
+        ta.value = clean;
+        ta.style.cssText =
+          "position:fixed;top:0;left:0;width:2px;height:2px;padding:0;border:0;outline:none;box-shadow:none;background:transparent;font-size:16px;";
+        document.body.appendChild(ta);
+        let copied = false;
+        try {
+          ta.focus({ preventScroll: true });
+        } catch (_) {
+          ta.focus();
+        }
+        ta.select();
+        ta.setSelectionRange(0, clean.length);
+        try {
+          copied = document.execCommand("copy");
+        } catch (_) {
+          copied = false;
+        } finally {
+          document.body.removeChild(ta);
+        }
+        if (copied) return true;
+
+        try {
+          await callHost({ type: "bytesloth:copy", text: clean });
+          return true;
+        } catch (_) {}
+
+        selectCodeText(sourceCodeEl);
+        return false;
+      }
+
       async function runAction(action, payload) {
         if (busy) return;
         busy = true;
@@ -572,11 +626,21 @@
 
         root.querySelectorAll(".btn-copy").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            try {
-              await navigator.clipboard.writeText(btn.dataset.copy || "");
+            const codeEl = btn.closest(".code-row")?.querySelector("code");
+            const cmd = (codeEl?.textContent || btn.dataset.copy || "").trim();
+            const ok = await copyCommandText(cmd, codeEl);
+            if (ok) {
+              if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent.trim();
+              btn.textContent = "Copied!";
+              clearTimeout(btn._copyTimer);
+              btn._copyTimer = setTimeout(() => {
+                if (btn.isConnected && btn.dataset.origLabel) {
+                  btn.textContent = btn.dataset.origLabel;
+                }
+              }, 1600);
               window.parent.postMessage({ type: "bytesloth:toast", message: "Copied command!" }, "*");
-            } catch (_) {
-              window.parent.postMessage({ type: "bytesloth:toast", message: "Select & copy the command" }, "*");
+            } else {
+              window.parent.postMessage({ type: "bytesloth:toast", message: "Selected command - press Cmd/Ctrl+C" }, "*");
             }
           });
         });

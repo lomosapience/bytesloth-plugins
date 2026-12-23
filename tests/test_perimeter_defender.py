@@ -445,3 +445,12 @@ def test_perimeter_defender_alert_allowlist_and_patched_celebration(tmp_path: Pa
 
     # Stale report (> 36h old) -> dormant (None)
     assert asyncio.run(guard.fetch_context(t1 + timedelta(hours=40), cfg)) is None
+
+
+def test_plugin_ui_copy_buttons_include_http_and_iframe_fallbacks() -> None:
+    for ui_path in (GUARD_DIR / "ui" / "index.html", RADAR_DIR / "ui" / "index.html"):
+        html = ui_path.read_text(encoding="utf-8")
+        assert 'document.execCommand("copy")' in html
+        assert 'type: "bytesloth:copy"' in html
+        assert "selectCodeText" in html
+        assert 'setAttribute("readonly"' not in html
