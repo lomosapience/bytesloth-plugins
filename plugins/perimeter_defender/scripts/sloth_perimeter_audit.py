@@ -9,10 +9,11 @@ Security controls:
   ByteSloth's `data/guard_control/policy.json`) BEFORE launching `nmap`:
   - Kill switch (`scan_enabled`): safe-by-default (`false`). If missing or false,
     exits 0 immediately without sending a single packet.
-  - Device exclusions (`excluded`): strictly validated RFC1918 IPv4 addresses plus
+  - Opt-in scan allowlist (`targets`): ONLY explicitly selected RFC1918 IPv4
+    devices are scanned (empty list -> exits 0 with zero packets sent). Supports
     MAC->IP resolution via `ip -4 neigh show` and optional `lan_radar` snapshot,
-    passed via `--exclude` with `shell=False` (zero shell injection).
-- Enforces RFC1918 private subnets (/22../32) only; refuses public IPs.
+    with `shell=False` (zero shell injection).
+- Refuses public, loopback, link-local, and multicast IPs.
 - Uses unprivileged `nmap -sT -sV --version-light` + passive local NSE scripts
   only (zero root, zero CAP_NET_RAW, zero brute-force/exploitation).
 """
@@ -41,7 +42,7 @@ DEFAULT_NSE_SCRIPTS = (
     "ssl-cert,upnp-info,http-title,smb-security-mode,ssh2-enum-algos,ftp-anon"
 )
 MAX_POLICY_BYTES = 256 * 1024
-MAX_EXCLUDED_IPS = 128
+MAX_TARGET_IPS = 128
 
 MAC_RE = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$")
 NEIGH_LINE_RE = re.compile(
@@ -128,14 +129,14 @@ def validate_private_subnet(cidr: str) -> ipaddress.IPv4Network:
 
 
 def load_policy(policy_path: Path) -> dict[str, Any]:
-    """Read and validate the Admin Dashboard kill-switch & exclusion policy JSON.
+    """Read and validate the Admin Dashboard kill-switch & opt-in target allowlist JSON.
 
     Safe-by-default: if the policy file does not exist or is unreadable,
-    returns `scan_enabled=False` and `excluded=[]`.
+    returns `scan_enabled=False` and `targets=[]`.
     """
     default_policy: dict[str, Any] = {
         "scan_enabled": False,
-        "excluded": [],
+        "targets": [],
         "exists": False,
     }
     if not policy_path.exists() or not policy_path.is_file():
@@ -152,17 +153,17 @@ def load_policy(policy_path: Path) -> dict[str, Any]:
         return default_policy
 
     scan_enabled = raw.get("scan_enabled") is True
-    excluded: list[dict[str, str]] = []
-    raw_excl = raw.get("excluded")
-    if isinstance(raw_excl, list):
-        for entry in raw_excl[:MAX_EXCLUDED_IPS]:
+    targets: list[dict[str, str]] = []
+    raw_targets = raw.get("targets")
+    if isinstance(raw_targets, list):
+        for entry in raw_targets[:MAX_TARGET_IPS]:
             if not isinstance(entry, dict):
                 continue
             mac = _normalize_mac(entry.get("mac"))
             ip = _validate_private_ip(entry.get("ip"))
             if not mac and not ip:
                 continue
-            excluded.append(
+            targets.append(
                 {
                     "mac": mac or "",
                     "ip": ip or "",
@@ -171,7 +172,7 @@ def load_policy(policy_path: Path) -> dict[str, Any]:
             )
     return {
         "scan_enabled": scan_enabled,
-        "excluded": excluded,
+        "targets": targets,
         "exists": True,
     }
 
@@ -224,12 +225,12 @@ def _read_radar_mac_to_ip(snapshot_path: Path) -> dict[str, str]:
     return mapping
 
 
-def resolve_excluded_ips(
-    excluded_entries: list[dict[str, Any]],
+def resolve_target_ips(
+    target_entries: list[dict[str, Any]],
     radar_snapshot_path: Path | None = None,
     neighbor_map: dict[str, str] | None = None,
 ) -> list[str]:
-    """Resolve excluded devices (stored IP + live MAC->IP lookup) into sorted RFC1918 IP list."""
+    """Resolve opt-in target devices (live MAC->IP first, stored IP fallback) into sorted RFC1918 IPs."""
     mac_to_ip: dict[str, str] = {}
     if radar_snapshot_path is not None:
         mac_to_ip.update(_read_radar_mac_to_ip(radar_snapshot_path))
@@ -243,17 +244,17 @@ def resolve_excluded_ips(
                 mac_to_ip[mac] = ip
 
     resolved: set[str] = set()
-    for entry in excluded_entries[:MAX_EXCLUDED_IPS]:
+    for entry in target_entries[:MAX_TARGET_IPS]:
         if not isinstance(entry, dict):
             continue
         mac = _normalize_mac(entry.get("mac"))
         ip = _validate_private_ip(entry.get("ip"))
         if mac and mac in mac_to_ip:
             resolved.add(mac_to_ip[mac])
-        if ip:
+        elif ip:
             resolved.add(ip)
 
-    return sorted(resolved, key=lambda s: ipaddress.IPv4Address(s))[:MAX_EXCLUDED_IPS]
+    return sorted(resolved, key=lambda s: ipaddress.IPv4Address(s))[:MAX_TARGET_IPS]
 
 
 def detect_local_subnet() -> tuple[str, ipaddress.IPv4Network]:
@@ -377,7 +378,7 @@ def parse_nmap_xml(
     previous_report: dict[str, Any] | None = None,
     subnet: str = "",
     host_ip: str = "",
-    excluded_ips: list[str] | None = None,
+    target_ips: list[str] | None = None,
 ) -> dict[str, Any]:
     """Parse nmap `-oX -` XML output into a normalized ByteSloth perimeter report."""
     now = now_utc or datetime.now(timezone.utc)
@@ -386,7 +387,9 @@ def parse_nmap_xml(
     else:
         now = now.astimezone(timezone.utc)
 
-    excluded_set = set(excluded_ips or [])
+    target_set = {
+        valid for ip in (target_ips or []) if (valid := _validate_private_ip(ip))
+    }
     root = ET.fromstring(xml_text)
 
     prev_ports_by_ip: dict[str, set[int]] = {}
@@ -428,7 +431,7 @@ def parse_nmap_xml(
             if addr_el.attrib.get("addrtype") == "ipv4":
                 ip_addr = str(addr_el.attrib.get("addr") or "").strip()
                 break
-        if not ip_addr or ip_addr in excluded_set:
+        if not ip_addr or (target_set and ip_addr not in target_set):
             continue
 
         hostname = ""
@@ -823,8 +826,8 @@ def parse_nmap_xml(
         "info": sum(1 for f in findings if f["severity"] == "INFO"),
     }
 
-    clean_excluded = sorted(
-        {ip for ip in (excluded_ips or []) if _validate_private_ip(ip)},
+    clean_targets = sorted(
+        {ip for ip in (target_ips or []) if _validate_private_ip(ip)},
         key=lambda s: ipaddress.IPv4Address(s),
     )
 
@@ -834,8 +837,8 @@ def parse_nmap_xml(
         "scanned_at": now.isoformat(),
         "host_ip": host_ip,
         "subnet": subnet,
-        "excluded_ips": clean_excluded,
-        "excluded_count": len(clean_excluded),
+        "target_ips": clean_targets,
+        "target_count": len(clean_targets),
         "score": score,
         "grade": grade,
         "counts": counts,
@@ -855,12 +858,18 @@ def _atomic_write_report(path: Path, payload: dict[str, Any]) -> None:
 
 def build_nmap_command(
     nmap_bin: str,
-    subnet: ipaddress.IPv4Network,
-    excluded_ips: list[str] | None = None,
+    target_ips: list[str],
     top_ports: int = DEFAULT_TOP_PORTS,
     scripts: str = DEFAULT_NSE_SCRIPTS,
 ) -> list[str]:
-    """Construct the unprivileged nmap argv list (strictly shell=False, validated IPs)."""
+    """Construct the unprivileged nmap argv list for explicit RFC1918 target IPs (shell=False)."""
+    valid_targets = sorted(
+        {ip for ip in (target_ips or []) if _validate_private_ip(ip)},
+        key=lambda s: ipaddress.IPv4Address(s),
+    )[:MAX_TARGET_IPS]
+    if not valid_targets:
+        raise ValueError("Refusing to build nmap command with zero valid private target IPs.")
+
     cmd = [
         nmap_bin,
         "-sT",
@@ -878,25 +887,18 @@ def build_nmap_command(
         "--open",
         "-oX",
         "-",
+        *valid_targets,
     ]
-    valid_excl = sorted(
-        {ip for ip in (excluded_ips or []) if _validate_private_ip(ip)},
-        key=lambda s: ipaddress.IPv4Address(s),
-    )[:MAX_EXCLUDED_IPS]
-    if valid_excl:
-        cmd.extend(["--exclude", ",".join(valid_excl)])
-    cmd.append(str(subnet))
     return cmd
 
 
 def run_nmap_scan(
-    subnet: ipaddress.IPv4Network,
-    excluded_ips: list[str] | None = None,
+    target_ips: list[str],
     top_ports: int = DEFAULT_TOP_PORTS,
     scripts: str = DEFAULT_NSE_SCRIPTS,
     timeout_seconds: int = 360,
 ) -> str:
-    """Execute unprivileged nmap TCP-connect + version + passive NSE scan, returning XML."""
+    """Execute unprivileged nmap TCP-connect + version + passive NSE scan against target IPs, returning XML."""
     nmap_bin = shutil.which("nmap")
     if not nmap_bin:
         raise RuntimeError(
@@ -905,8 +907,7 @@ def run_nmap_scan(
 
     cmd = build_nmap_command(
         nmap_bin=nmap_bin,
-        subnet=subnet,
-        excluded_ips=excluded_ips,
+        target_ips=target_ips,
         top_ports=top_ports,
         scripts=scripts,
     )
@@ -928,19 +929,24 @@ def main(argv: list[str] | None = None) -> int:
         description="ByteSloth unprivileged local LAN security audit probe (nmap -sT)."
     )
     parser.add_argument("--output", default=DEFAULT_OUTPUT, help="Output JSON report path.")
-    parser.add_argument("--policy", default=DEFAULT_POLICY, help="Admin kill-switch & exclusion policy JSON path.")
+    parser.add_argument("--policy", default=DEFAULT_POLICY, help="Admin kill-switch & opt-in target policy JSON path.")
     parser.add_argument(
         "--radar-snapshot",
         default=DEFAULT_RADAR_SNAPSHOT,
-        help="Optional read-only lan_radar snapshot path for MAC->IP exclusion resolution.",
+        help="Optional read-only lan_radar snapshot path for MAC->IP target resolution.",
     )
-    parser.add_argument("--subnet", default="", help="Optional private RFC1918 CIDR (e.g. 192.168.0.0/24).")
+    parser.add_argument(
+        "--targets",
+        default="",
+        help="Optional comma-separated private RFC1918 IPv4 addresses for manual CLI debugging.",
+    )
+    parser.add_argument("--subnet", default="", help="Optional metadata label (unused for target selection).")
     parser.add_argument("--top-ports", type=int, default=DEFAULT_TOP_PORTS, help="Top TCP ports to scan.")
     parser.add_argument("--timeout", type=int, default=360, help="Max scan duration in seconds.")
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Bypass the Admin Dashboard kill switch for manual CLI debugging (still honors exclusions).",
+        help="Bypass the Admin Dashboard kill switch for manual CLI debugging.",
     )
     args = parser.parse_args(argv)
 
@@ -950,19 +956,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[sloth-guard] Kill switch active ({reason}); skipping nmap scan (0 packets sent).")
         return 0
 
-    if args.subnet:
-        subnet = validate_private_subnet(args.subnet)
-        try:
-            host_ip, _ = detect_local_subnet()
-        except Exception:
-            host_ip = ""
+    if args.targets.strip():
+        raw_parts = [p.strip() for p in args.targets.split(",") if p.strip()]
+        target_ips = sorted(
+            {ip for raw in raw_parts if (ip := _validate_private_ip(raw))},
+            key=lambda s: ipaddress.IPv4Address(s),
+        )[:MAX_TARGET_IPS]
+        if not target_ips:
+            raise ValueError("No valid RFC1918 private IPv4 addresses in --targets.")
     else:
-        host_ip, subnet = detect_local_subnet()
+        target_ips = resolve_target_ips(
+            policy["targets"],
+            radar_snapshot_path=Path(args.radar_snapshot),
+        )
 
-    excluded_ips = resolve_excluded_ips(
-        policy["excluded"],
-        radar_snapshot_path=Path(args.radar_snapshot),
-    )
+    if not target_ips:
+        print("[sloth-guard] No scan targets configured; skipping nmap scan (0 packets sent).")
+        return 0
+
+    host_ip = ""
+    subnet_str = str(args.subnet or "").strip()
+    try:
+        host_ip, det_net = detect_local_subnet()
+        if not subnet_str:
+            subnet_str = str(det_net)
+    except Exception:
+        pass
 
     output_path = Path(args.output)
     prev_report = None
@@ -973,8 +992,7 @@ def main(argv: list[str] | None = None) -> int:
             prev_report = None
 
     xml_text = run_nmap_scan(
-        subnet=subnet,
-        excluded_ips=excluded_ips,
+        target_ips=target_ips,
         top_ports=args.top_ports,
         timeout_seconds=args.timeout,
     )
@@ -982,13 +1000,13 @@ def main(argv: list[str] | None = None) -> int:
         xml_text=xml_text,
         now_utc=datetime.now(timezone.utc),
         previous_report=prev_report,
-        subnet=str(subnet),
+        subnet=subnet_str,
         host_ip=host_ip,
-        excluded_ips=excluded_ips,
+        target_ips=target_ips,
     )
     _atomic_write_report(output_path, report)
     print(
-        f"[sloth-guard] Audited {report['subnet']} (excluded={report['excluded_count']}): "
+        f"[sloth-guard] Audited targets={report['target_count']}: "
         f"{report['counts']['hosts_up']} hosts, {report['counts']['open_ports']} open ports, "
         f"grade={report['grade']} ({report['score']}/100), "
         f"high={report['counts']['high']}, medium={report['counts']['medium']}"

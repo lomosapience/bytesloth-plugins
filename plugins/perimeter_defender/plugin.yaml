@@ -1,33 +1,34 @@
 id: perimeter_defender
 name: Home Perimeter Defender
-version: "1.1.1"
+version: "1.2.0"
 min_core_version: "2.0.0"
 description: >-
   Daily defensive LAN security auditor powered by an unprivileged, zero-capability
-  host nmap probe. Flags risky open ports, expired TLS certificates, UPnP/SMB
-  exposures, and newly opened ports while keeping Docker strictly isolated.
-  Includes an Admin Dashboard Kill Switch and device exclusions via Home Radar.
+  host nmap probe. Scans ONLY explicitly opted-in LAN target devices to flag risky
+  open ports, expired TLS certificates, UPnP/SMB exposures, and newly opened ports
+  while keeping Docker strictly isolated.
 setup_guide: |
   Isolated daily host probe (keeps Docker in bridge mode with zero extra capabilities):
-  1. *(Recommended first)* Open **Home Radar** and click **Skip Nmap** on any sensitive devices you do not want probed.
+  1. Add specific devices you want audited: click **Add to Scan** in **Home Radar**, or use **+ Add Target** below in **Scan Target Devices**.
   2. Install `nmap` on your Raspberry Pi host:
   ```bash
   sudo apt-get update && sudo apt-get install -y nmap
   ```
-  3. Install the hardened `03:30` daily probe (starts **PAUSED** by default):
+  3. Install or update the hardened `03:30` daily probe (starts **PAUSED** with 0 targets):
   ```bash
-  cd ~/bytesloth && sudo bash plugins/perimeter_defender/scripts/install_host_probe.sh
+  cd ~/bytesloth && sudo bash data/plugins/perimeter_defender/scripts/install_host_probe.sh
   ```
   4. Click **Enable Nmap Scans** above to arm the Kill Switch, then optionally run your first audit now:
   ```bash
   sudo systemctl start sloth-guard.service
   ```
-  5. To disable anytime: click **Kill Switch: Pause Scans** above, or uninstall with `sudo bash ~/bytesloth/plugins/perimeter_defender/scripts/uninstall_host_probe.sh`.
+  5. To disable anytime: click **Kill Switch: Pause Scans** above, or uninstall with `sudo bash ~/bytesloth/data/plugins/perimeter_defender/scripts/uninstall_host_probe.sh`.
 changelog: >-
-  Migrated Home Perimeter Defender to its own embedded custom HTML/CSS/JS page
-  (ui/index.html) aligned with ByteSloth's unified SL Transit design system, featuring
-  a crisp Kill Switch bar, severity-coded finding cards, symmetric action buttons, and
-  zero-rebuild UI updates.
+  v1.2.0: Switched Perimeter Defender from full-subnet scan + exclusions to strict
+  opt-in target allowlisting (`targets`). Only devices added via Home Radar (`Add to Scan`)
+  or the new `+ Add Target` form in Perimeter Guard are scanned by nmap. Re-run
+  `sudo bash data/plugins/perimeter_defender/scripts/install_host_probe.sh` on the Pi
+  host to update `/usr/local/lib/bytesloth-guard/sloth_perimeter_audit.py`.
 enabled: true
 priority: 90
 ttl_seconds: 120

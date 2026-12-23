@@ -257,6 +257,26 @@
       gap: 8px;
       font-size: 0.8rem;
     }
+    .target-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+    }
+    .target-form input[type="text"] {
+      flex: 1;
+      min-width: 110px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-family: var(--sans);
+      outline: none;
+    }
+    .target-form input[type="text"]:focus { border-color: #388bfd; }
     .empty-note { color: var(--muted); font-size: 0.82rem; margin: 4px 0; }
   </style>
 </head>
@@ -272,6 +292,8 @@
       let currentData = null;
       let busy = false;
       let guideUserOpen = null;
+      let draftIp = "";
+      let draftLabel = "";
 
       function esc(str) {
         return String(str ?? "")
@@ -390,26 +412,36 @@
         const scanEnabled = Boolean(cd.scan_enabled);
         const findings = cd.active_findings || [];
         const allowlisted = cd.allowlisted || [];
-        const excluded = cd.excluded || [];
+        const targets = cd.targets || [];
 
         const toneCls = view.status_tone === "ok" ? "tag tag-ok" : (view.status_tone === "warn" ? "tag tag-warn" : "tag");
         const metaHtml = (view.meta || [])
           .map((m) => `<span><strong>${esc(m.label)}:</strong>${esc(m.value)}</span>`)
           .join("");
 
-        const killBannerHtml = scanEnabled
-          ? `
-            <div class="kill-banner">
-              <div><strong>Daily Nmap Audit: ARMED</strong> <span class="muted">(03:30 daily · ${excluded.length} device(s) excluded)</span></div>
-              <button type="button" class="btn btn-danger-ghost" data-act="set_kill_switch" data-payload='{"enabled":false}' ${busy ? "disabled" : ""}>Kill Switch: Pause Scans</button>
-            </div>
-          `
-          : `
+        let killBannerHtml = "";
+        if (!scanEnabled) {
+          killBannerHtml = `
             <div class="kill-banner paused">
-              <div><strong>KILL SWITCH ACTIVE: PAUSED</strong> <span class="muted">(0 packets sent · mark exclusions in Home Radar before arming)</span></div>
+              <div><strong>KILL SWITCH ACTIVE: PAUSED</strong> <span class="muted">(0 packets sent · add scan targets below or in Home Radar before arming)</span></div>
               <button type="button" class="btn btn-primary" data-act="set_kill_switch" data-payload='{"enabled":true}' ${busy ? "disabled" : ""}>Enable Nmap Scans</button>
             </div>
           `;
+        } else if (!targets.length) {
+          killBannerHtml = `
+            <div class="kill-banner paused">
+              <div><strong>Daily Nmap Audit: ARMED (0 targets selected)</strong> <span class="muted">(0 packets sent until you add devices below or in Home Radar)</span></div>
+              <button type="button" class="btn btn-danger-ghost" data-act="set_kill_switch" data-payload='{"enabled":false}' ${busy ? "disabled" : ""}>Kill Switch: Pause Scans</button>
+            </div>
+          `;
+        } else {
+          killBannerHtml = `
+            <div class="kill-banner">
+              <div><strong>Daily Nmap Audit: ARMED</strong> <span class="muted">(03:30 daily · scanning ${targets.length} selected device(s) only)</span></div>
+              <button type="button" class="btn btn-danger-ghost" data-act="set_kill_switch" data-payload='{"enabled":false}' ${busy ? "disabled" : ""}>Kill Switch: Pause Scans</button>
+            </div>
+          `;
+        }
 
         const guideOpen = guideUserOpen !== null ? guideUserOpen : Boolean(view.show_setup_guide);
         const guideHtml = currentData.setup_guide
@@ -453,37 +485,42 @@
             }).join("")
           : `<p class="empty-note">${esc(view.left_empty || "No active security findings.")}</p>`;
 
-        let rightCards = "";
-        if (excluded.length) {
-          const exRows = excluded.map((ex) => {
-            const mac = String(ex.mac || "");
-            const ip = String(ex.ip || "");
-            const label = String(ex.label || ip || mac || "Device");
-            const metaBits = [ip, mac].filter(Boolean).join(" · ");
-            return `
-              <div class="sub-row">
-                <div>
-                  <strong>${esc(label)}</strong>
-                  ${metaBits ? `<span class="item-meta"> (${esc(metaBits)})</span>` : ""}
+        const targetRows = targets.length
+          ? `<div class="sub-list">${targets.map((tgt) => {
+              const mac = String(tgt.mac || "");
+              const ip = String(tgt.ip || "");
+              const label = String(tgt.label || ip || mac || "Device");
+              const metaBits = [ip, mac].filter(Boolean).join(" · ");
+              return `
+                <div class="sub-row">
+                  <div>
+                    <strong>${esc(label)}</strong>
+                    ${metaBits ? `<span class="item-meta"> (${esc(metaBits)})</span>` : ""}
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-fixed" data-act="remove_target" data-payload="${esc(JSON.stringify({ key: mac || ip }))}" ${busy ? "disabled" : ""}>Remove</button>
                 </div>
-                <button type="button" class="btn btn-ghost btn-fixed" data-act="remove_exclusion" data-payload="${esc(JSON.stringify({ mac: mac || ip }))}" ${busy ? "disabled" : ""}>Allow Nmap</button>
+              `;
+            }).join("")}</div>`
+          : `<p class="empty-note">No scan targets selected yet (0 packets sent even when armed). Add a private LAN IP below or click <strong>Add to Scan</strong> in Home Radar.</p>`;
+
+        let rightCards = `
+          <article class="item-card">
+            <div class="item-head">
+              <div class="item-title">
+                <span>Scan Target Devices</span>
+                <span class="tag ${targets.length ? "tag-ok" : "tag-warn"}">SCAN TARGETS</span>
               </div>
-            `;
-          }).join("");
-          rightCards += `
-            <article class="item-card">
-              <div class="item-head">
-                <div class="item-title">
-                  <span>Excluded from Nmap Scans</span>
-                  <span class="tag tag-ok">SKIP NMAP</span>
-                </div>
-                <span class="port-pill">${excluded.length} device(s)</span>
-              </div>
-              <p class="empty-note">Skipped via <code>--exclude</code> (MAC + IP resolved). Manage in Home Radar or remove below.</p>
-              <div class="sub-list">${exRows}</div>
-            </article>
-          `;
-        }
+              <span class="port-pill">${targets.length} device(s)</span>
+            </div>
+            <p class="empty-note">Only these opted-in devices are scanned by nmap (MAC + IP resolved).</p>
+            ${targetRows}
+            <form class="target-form" id="add-target-form">
+              <input type="text" id="target-ip-input" value="${esc(draftIp)}" placeholder="Private IP (e.g. 192.168.0.1)" required ${busy ? "disabled" : ""} />
+              <input type="text" id="target-label-input" value="${esc(draftLabel)}" placeholder="Label (optional, e.g. Router)" maxlength="48" ${busy ? "disabled" : ""} />
+              <button type="submit" class="btn btn-primary btn-fixed" ${busy ? "disabled" : ""}>+ Add Target</button>
+            </form>
+          </article>
+        `;
 
         if (allowlisted.length) {
           rightCards += allowlisted.map((al) => `
@@ -501,10 +538,6 @@
               </div>
             </article>
           `).join("");
-        }
-
-        if (!rightCards) {
-          rightCards = `<p class="empty-note">${esc(view.right_empty || "No allowlisted findings or excluded devices yet.")}</p>`;
         }
 
         root.innerHTML = `
@@ -527,16 +560,16 @@
                 <h2>Active Security Findings</h2>
                 <span class="tag">${esc(view.left_count || "0 high · 0 med")}</span>
               </div>
-              <p class="empty-note" style="margin-bottom:10px;">Actionable risks on your local RFC1918 network. Review tips or move trusted services to Allowlisted.</p>
+              <p class="empty-note" style="margin-bottom:10px;">Actionable risks on your opted-in target devices. Review tips or move trusted services to Allowlisted.</p>
               <div class="item-list">${findingsHtml}</div>
             </div>
 
             <div class="card">
               <div class="card-header">
-                <h2>Allowlisted &amp; Excluded</h2>
-                <span class="tag tag-ok">${esc(view.right_count || "0 allow · 0 excl")}</span>
+                <h2>Scan Targets &amp; Allowlisted</h2>
+                <span class="tag tag-ok">${esc(view.right_count || "0 target · 0 allow")}</span>
               </div>
-              <p class="empty-note" style="margin-bottom:10px;">Accepted findings excluded from your score plus devices excluded from nmap via Home Radar.</p>
+              <p class="empty-note" style="margin-bottom:10px;">Opted-in scan targets plus accepted findings excluded from your score.</p>
               <div class="item-list">${rightCards}</div>
             </div>
           </div>
@@ -546,6 +579,25 @@
         document.getElementById("guide-box")?.addEventListener("toggle", (e) => {
           guideUserOpen = e.target.open;
           sendResize();
+        });
+
+        const ipInput = document.getElementById("target-ip-input");
+        const labelInput = document.getElementById("target-label-input");
+        ipInput?.addEventListener("input", () => { draftIp = ipInput.value; });
+        labelInput?.addEventListener("input", () => { draftLabel = labelInput.value; });
+        document.getElementById("add-target-form")?.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const ip = (ipInput?.value || "").trim();
+          const label = (labelInput?.value || "").trim();
+          if (!ip) return;
+          draftIp = ip;
+          draftLabel = label;
+          await runAction("add_target", { ip, label });
+          if (!busy) {
+            draftIp = "";
+            draftLabel = "";
+            render();
+          }
         });
 
         root.querySelectorAll(".btn-copy").forEach((btn) => {
